@@ -4,7 +4,7 @@
 
 ---
 
-## Status Snapshot (after Step 4)
+## Status Snapshot (after Step 5)
 
 | Item | State |
 |------|-------|
@@ -19,11 +19,12 @@
 | **Step 2 — dataset + mask processing** | ✅ **Verified** on synthetic mini-CUB (**7 pytest tests pass**) and real data: train **5,194** / val **800** / test **5,794**; masks binary at threshold ≥128; real DataLoader batch `(8,3,256,256)` + `(8,1,256,256)` works with 2 workers on Windows |
 | **Step 3 — EDA notebook** | ✅ **Executed end-to-end**: `notebooks/01_eda.ipynb` (14 cells, outputs embedded), `engine/visualize.py` EDA helpers, 4 figures in `outputs/exports/eda/`; 200-class distribution, required 3×3 red-overlay grid, raw-vs-binary mask proof, mask coverage over all 5,194 train masks |
 | **Step 4 — augmentation / transforms** | ✅ **Verified**: `data/transforms.py` (Albumentations dual image+mask, ImageNet normalization) + `RepeatedDataset` factor 3 integrated into `get_dataloaders`; **15 pytest tests pass**; real data: train loader 15,582 samples → 1,947 batches, val 100, test 725; masks stay binary & aligned |
-| Steps 5–14 (models, training, notebooks) | ⬜ Not started |
+| **Step 5 — Base U-Net** | ✅ **Verified**: `models/unet.py` (`DoubleConv`, `DownBlock`, `UpBlock`, `UNet`) + exports; **31,384,833 params (31.4M)**; raw logits; `get_encoder_features` → `(B,1024)`; **22 pytest tests pass**; XPU bf16 batch-8 fwd/bwd/Adam OK (peak 2.25 GiB, ~0.11 s/step steady state after warm-up) |
+| Steps 6–14 (classifier head, losses, training, notebooks) | ⬜ Not started |
 | **Step 15 — final ALL-IN-ONE notebook** (`notebooks/CSE428_Final_Project.ipynb`, upload to Colab/Kaggle → Run All) | ⬜ **Required final deliverable — not built yet** (assembled after Steps 4–14) |
 | Bonus A / B / C | ⬜ Not started (optional) |
 
-> **Steps 0–4 are complete.** Environment, config, dataset, EDA, and train-only augmentation are implemented and verified. No model/training code exists yet. Next action: **Step 5 (Base U-Net)**. The separate step notebooks are for development; the final deliverable for presentation/demo is the single self-contained Step 15 notebook that will include every section and result.
+> **Steps 0–5 are complete.** Environment, config, dataset, EDA, augmentation, and the Base U-Net architecture are implemented and verified. No classifier head / training code exists yet. Next action: **Step 6 (classifier head + joint model)**. The separate step notebooks are for development; the final deliverable for presentation/demo is the single self-contained Step 15 notebook that will include every section and result.
 
 ---
 
@@ -151,7 +152,7 @@ vision_project/                          ← D:\Projects All\CSE428\
 │       │   └── transforms.py     ✅ DONE — Step 4 (Albumentations train/eval pipelines)
 │       ├── models/
 │       │   ├── __init__.py       ✅ DONE (package marker)
-│       │   ├── unet.py           ← Step 5
+│       │   ├── unet.py           ✅ DONE — Step 5 (DoubleConv, DownBlock, UpBlock, UNet)
 │       │   ├── attention_unet.py ← Step 11
 │       │   ├── heads.py          ← Step 6
 │       │   └── build.py          ← Step 6 (factory)
@@ -176,7 +177,7 @@ vision_project/                          ← D:\Projects All\CSE428\
 │   ├── conftest.py               ✅ DONE — Step 2 (synthetic mini-CUB fixture)
 │   ├── test_dataset.py           ✅ DONE — Step 2 (7 dataset/manifest tests)
 │   ├── test_transforms.py        ✅ DONE — Step 4 (8 transform/augmentation tests)
-│   ├── test_models.py            ← Step 14
+│   ├── test_models.py            ✅ DONE — Step 5 (7 Base U-Net tests)
 │   └── test_losses.py            ← Step 14
 │
 ├── outputs/                      (gitignored)
@@ -601,11 +602,15 @@ assert set(np.unique(mask_aug)).issubset({0.0, 1.0})  # mask still binary
 
 ## Step 5 — Base U-Net Model
 
+**Status: ✅ Complete.** Created `src/birdseg/models/unet.py`, exported from `src/birdseg/models/__init__.py`, added `tests/test_models.py` (7 tests). Full suite: **22 passed**, `ruff` clean.
+
 ### What
 The core segmentation architecture from the [U-Net paper](https://arxiv.org/abs/1505.04597).
 
-### File to create
-`src/birdseg/models/unet.py`
+### Files changed / created
+- `src/birdseg/models/unet.py` — `DoubleConv`, `DownBlock`, `UpBlock`, `UNet`
+- `src/birdseg/models/__init__.py` — exports the four classes
+- `tests/test_models.py` — 7 tests (blocks, shapes, odd sizes, raw logits, feature consistency, gradients, bad features)
 
 ### Architecture diagram
 
@@ -628,66 +633,86 @@ Input (3×256×256)
     │       │
     │   MaxPool↓
     │       │
-    └─→ Bottleneck: DoubleConv(512→1024)
+    └─→ Bottleneck: DoubleConv(512→1024)   (H/16)
             │
-        UpSample↑
+        Bilinear UpSample(2×) — channels stay 1024
             │
-        Dec4: Cat(skip4, up) → DoubleConv(1024→512)
+        Dec4: Cat(skip 512, up 1024)=1536 → DoubleConv(1536→512)
             │
-        UpSample↑
+        UpSample(2×) 512
             │
-        Dec3: Cat(skip3, up) → DoubleConv(512→256)
+        Dec3: Cat(skip 256, up 512)=768 → DoubleConv(768→256)
             │
-        UpSample↑
+        UpSample(2×) 256
             │
-        Dec2: Cat(skip2, up) → DoubleConv(256→128)
+        Dec2: Cat(skip 128, up 256)=384 → DoubleConv(384→128)
             │
-        UpSample↑
+        UpSample(2×) 128
             │
-        Dec1: Cat(skip1, up) → DoubleConv(128→64)
+        Dec1: Cat(skip 64, up 128)=192 → DoubleConv(192→64)
             │
-        Conv1×1(64→1) → raw segmentation logits
+        Conv1×1(64→out_channels) → raw segmentation logits
             │
-        Output logits (1×256×256); sigmoid is applied only for inference/metrics
+        Output logits (B,1,256,256); sigmoid is applied only for inference/metrics
 ```
 
 ### Building blocks explained
 
-**`DoubleConv(in_ch, out_ch)`:**
+**`DoubleConv(in_channels, out_channels)`:**
 ```
 Conv2d(3×3) → BatchNorm → ReLU → Conv2d(3×3) → BatchNorm → ReLU
 ```
 Two convolutions in a row. This is the basic unit used everywhere in U-Net.
 
-**`DownBlock(in_ch, out_ch)`:**
+**`DownBlock(in_channels, out_channels)`:**
 ```
 MaxPool(2×2) → DoubleConv(in_ch, out_ch)
 ```
-Halves spatial dimensions, doubles channels. Goes deeper into the image.
+Halves spatial dimensions and grows channels. Goes deeper into the image.
 
-**`UpBlock(in_ch, out_ch)`:**
+**`UpBlock(in_channels, skip_channels, out_channels, bilinear=True)`:**
 ```
-Upsample(2×) → Concatenate(skip_connection) → DoubleConv(in_ch, out_ch)
+Upsample(2×) → center-crop/pad to skip size → Concatenate(skip, up) → DoubleConv(conv_in, out_ch)
 ```
-Doubles spatial dimensions, halves channels. The skip connection from the encoder provides fine-grained spatial detail that was lost during downsampling.
+Doubles spatial dimensions. The skip connection from the encoder provides fine-grained spatial detail lost during downsampling. Default **bilinear** upsampling preserves channels (`conv_in = in_channels + skip_channels`); optional `bilinear=False` uses `ConvTranspose2d` which halves channels first. `_match_spatial` handles odd/non-divisible input sizes via centered crop/pad.
 
-### Key method: `get_encoder_features(x)`
-Runs only the encoder path and returns the bottleneck features after global average pooling → a fixed-size vector `(B, 1024)`. This is what the classifier head will use.
+### UNet methods
+- **`encode(x)`** → `(bottleneck, skips)` — encoder + bottleneck once
+- **`decode(bottleneck, skips)`** → raw logits `(B, out_channels, H, W)`
+- **`forward(x)`** → raw segmentation logits — **no sigmoid inside the model**
+- **`get_encoder_features(x)`** → bottleneck after `adaptive_avg_pool2d(...,1).flatten(1)` → `(B, 1024)`; this feeds the future classifier head
+- **`forward_with_features(x)`** → `(seg_logits, pooled_bottleneck_features)` from **one encoder pass** (used by the Step 6 joint model to avoid computing the encoder twice)
+
+**Parameter count (default `features=[64,128,256,512]`, bilinear): 31,384,833 parameters (31.4M).**
 
 ### How to verify
 ```python
 import torch
 from birdseg.models.unet import UNet
-model = UNet(in_channels=3, out_channels=1, features=[64,128,256,512])
-x = torch.randn(2, 3, 256, 256)
-out = model(x)
-print(out.shape)          # torch.Size([2, 1, 256, 256])
-print(out.min(), out.max())  # raw logits (can be any real number)
-# For a probability mask: torch.sigmoid(out)
 
-feats = model.get_encoder_features(x)
+model = UNet(in_channels=3, out_channels=1, features=[64,128,256,512]).eval()
+x = torch.randn(2, 3, 256, 256)
+with torch.no_grad():
+    logits = model(x)
+    logits2, feats = model.forward_with_features(x)
+    pooled = model.get_encoder_features(x)
+print(logits.shape)       # torch.Size([2, 1, 256, 256]) — raw logits, not [0,1]
 print(feats.shape)        # torch.Size([2, 1024])
+assert torch.allclose(logits, logits2) and torch.allclose(feats, pooled)
 ```
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests -q        # 22 passed (15 previous + 7 new)
+.\.venv\Scripts\python.exe -m ruff check src/birdseg tests
+```
+
+### Real XPU verification (Intel Arc B580, bfloat16 autocast)
+- default UNet: 31,384,833 params, all trainable
+- forward + backward + Adam step successful at batch sizes 2, 4, 8 (256×256 input)
+- batch 8: logits `(8,1,256,256)`, bottleneck features `(8,1024)`
+- batch 8 peak memory: **2.25 GiB allocated / 2.39 GiB reserved** — fits the 12 GB B580 with local batch size 8
+- timing: first step ~5–6 s (one-time kernel compilation/warm-up), then **~0.11 s per batch-8 fwd+bwd+Adam step** steady-state
+- CPU tests also cover a non-divisible input (`50×70` → output preserved), raw-logit output (no `Sigmoid` module), and gradients reaching encoder, bottleneck and output conv
 
 ---
 
