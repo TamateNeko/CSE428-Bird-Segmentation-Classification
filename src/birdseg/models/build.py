@@ -65,12 +65,8 @@ def build_model(config: Config) -> nn.Module:
         )
 
     if backbone == "attention_unet":
-        try:
-            from .attention_unet import AttentionUNetWithClassifier
-        except ImportError as exc:  # Step 11 not built yet
-            raise NotImplementedError(
-                "attention_unet is implemented in Step 11 (src/birdseg/models/attention_unet.py)."
-            ) from exc
+        from .attention_unet import AttentionUNetWithClassifier
+
         return AttentionUNetWithClassifier(
             in_channels=in_channels,
             out_channels=out_channels,

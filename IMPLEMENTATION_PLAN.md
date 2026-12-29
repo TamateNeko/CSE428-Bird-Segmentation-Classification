@@ -4,7 +4,7 @@
 
 ---
 
-## Status Snapshot (after Step 10)
+## Status Snapshot (after Step 15)
 
 | Item | State |
 |------|-------|
@@ -25,12 +25,16 @@
 | **Step 8 — training engine** | ✅ `engine/train.py` — `Trainer`: device-aware AMP (XPU bf16 / CUDA fp16+GradScaler / CPU off), grad accumulation & clipping, schedulers, early stopping, best+latest checkpoints, history JSON, resume, test evaluation |
 | **Step 9 — metrics + evaluate** | ✅ `engine/metrics.py` (per-image mIoU, mean Dice, top-1/top-5, macro P/R/F1, 200×200 confusion matrix, `compute_iou_single`) + `engine/evaluate.py` (`evaluate` returns metrics + loss + confusion matrix); 5 new tests |
 | **Step 10 — training CLI** | ✅ `cli/train.py` — env/overrides, resume, smoke-batch limits; saves `history.json`, `test_metrics.json`, `confusion_matrix.npy`, `config.json`. Real XPU smoke train (2 epochs, limited batches) + resume to epoch 3 passed. `cli/infer.py` stays in Step 12 |
-| **Test suite** | ✅ **35 tests pass** (`7 dataset + 8 transforms + 10 models + 3 losses + 5 metrics + 2 trainer`), `ruff` clean |
-| Steps 11–14 (Attention U-Net, visualization/infer, reporting, final tests) | ⬜ Not started |
-| **Step 15 — final ALL-IN-ONE notebook** (`notebooks/CSE428_Final_Project.ipynb`, upload to Colab/Kaggle → Run All) | ⬜ **Required final deliverable — not built yet** (assembled after Steps 4–14) |
+| **Step 11 — Attention U-Net** | ✅ `models/attention_unet.py`: `AttentionGate` (W_g/W_x/ReLU/psi→sigmoid), `AttentionUpBlock`, `AttentionUNet`, `AttentionUNetWithClassifier`; same classifier head; **32,619,509 params** (+525,612 vs base). XPU CLI smoke: 1 epoch, limited batches, train_loss 3.4030 / val_loss 4.2998 (smoke only). 3 new tests |
+| **Step 12 — visualization + inference CLI** | ✅ `engine/visualize.py` adds `denormalize_image`, `plot_prediction_result`; `cli/infer.py` loads checkpoint, predicts any index/random N, saves required 3-panel figure with class names + IoU header. Verified on real val image with smoke Attention checkpoint (3 panels rendered correctly) |
+| **Step 13 — reporting** | ✅ `engine/reporting.py` (load history/metrics, `build_comparison_table`, markdown table, `generate_run_report`, `generate_comparison_report`) + `visualize.py` `plot_training_curves`, `plot_confusion_matrix_heatmap`; `notebooks/04_results.ipynb` template created (8 cells, **not executed yet — needs completed full training runs**) |
+| **Step 14 — tests** | ✅ **45 tests pass** (`7 dataset + 8 transforms + 13 models + 3 losses + 5 metrics + 2 trainer + 4 visualize + 3 infer/reporting`), `ruff` clean |
+| Full training runs & final numbers | ⬜ Not done yet — only limited-batch smoke runs were executed and deleted; final metrics, comparison table & figures come after real training |
+| **Step 15 — final ALL-IN-ONE notebook** (`notebooks/CSE428_Final_Project.ipynb`, upload to Colab/Kaggle → Run All) | ✅ **Built & smoke-verified**: 48 cells (23 code + 25 markdown, inline, no `birdseg` imports); executed end-to-end via nbclient on the B580 XPU with `CSE428_SMOKE=1` in **22.8 s, 0 errors**; all figures/checkpoints/histories generated. Final clean copy in repo has no outputs and defaults to full 50-epoch runs. **Full training results still pending** |
+| **Cell guide** (`notebooks/CSE428_Final_Project_CELL_GUIDE.md`) | ✅ 48 cell entries + detailed per-cell explanations; inline markdown before every code cell in the notebook |
 | Bonus A / B / C | ⬜ Not started (optional) |
 
-> **Steps 0–10 are complete.** A full Base U-Net + classifier head can now be trained jointly from the CLI; checkpoints, metrics and resume work on the local Arc B580. Next action: **Step 11 (Attention U-Net)**. The final deliverable for presentation/demo is the single self-contained Step 15 notebook that will include every section and result.
+> **Steps 0–15 are complete as implementation.** Both U-Net models, training/resume, evaluation, demo inference, reporting helpers, and the final self-contained notebook are built; tests 45 passed; final notebook smoke-verified end-to-end. Remaining: actual full training runs to produce final metrics/figures (not yet run).
 
 ---
 
@@ -143,8 +147,9 @@ vision_project/                          ← D:\Projects All\CSE428\
 │   ├── 01_eda.ipynb              ✅ DONE — Step 3 (executed with outputs + figures)
 │   ├── 02_train_colab.ipynb      ← Step 10 (Colab launcher)
 │   ├── 03_train_kaggle.ipynb     ← Step 10 (Kaggle runner)
-│   ├── 04_results.ipynb          ← Step 13 (curves, metrics table, demo)
-│   └── CSE428_Final_Project.ipynb ← Step 15 — ONE self-contained upload & Run All notebook
+│   ├── 04_results.ipynb          ✅ created — Step 13 template (execute after full training)
+│   ├── CSE428_Final_Project.ipynb          ✅ DONE — Step 15 self-contained upload & Run All notebook
+│   └── CSE428_Final_Project_CELL_GUIDE.md  ✅ DONE — cell-by-cell explanation guide
 │
 ├── src/
 │   └── birdseg/                  ← Our installable package
@@ -159,7 +164,7 @@ vision_project/                          ← D:\Projects All\CSE428\
 │       ├── models/
 │       │   ├── __init__.py       ✅ DONE (package marker)
 │       │   ├── unet.py           ✅ DONE — Step 5 (DoubleConv, DownBlock, UpBlock, UNet)
-│       │   ├── attention_unet.py ← Step 11
+│       │   ├── attention_unet.py ✅ DONE — Step 11 (AttentionGate, AttentionUpBlock, AttentionUNet, AttentionUNetWithClassifier)
 │       │   ├── heads.py          ✅ DONE — Step 6 (ClassifierHead)
 │       │   └── build.py          ✅ DONE — Step 6 (UNetWithClassifier, build_model factory)
 │       ├── engine/
@@ -168,11 +173,12 @@ vision_project/                          ← D:\Projects All\CSE428\
 │       │   ├── train.py          ✅ DONE — Step 8 (Trainer)
 │       │   ├── evaluate.py       ✅ DONE — Step 9 (evaluate)
 │       │   ├── metrics.py        ✅ DONE — Step 9 (Segmentation/ClassificationMetrics)
-│       │   └── visualize.py      ✅ DONE — Step 3 EDA helpers (Step 12 adds result helpers)
+│       │   ├── reporting.py      ✅ DONE — Step 13 (curves/heatmaps/comparison table from run artifacts)
+│       │   └── visualize.py      ✅ DONE — Step 3 EDA + Step 12/13 result visualization helpers
 │       └── cli/
 │           ├── __init__.py       ✅ DONE (package marker)
 │           ├── train.py          ✅ DONE — Step 10 (training CLI)
-│           └── infer.py          ← Step 12
+│           └── infer.py          ✅ DONE — Step 12 (demo inference CLI)
 │
 ├── scripts/
 │   ├── setup_env.sh              ← Step 0
@@ -183,10 +189,12 @@ vision_project/                          ← D:\Projects All\CSE428\
 │   ├── conftest.py               ✅ DONE — Step 2 (synthetic mini-CUB fixture)
 │   ├── test_dataset.py           ✅ DONE — Step 2 (7 dataset/manifest tests)
 │   ├── test_transforms.py        ✅ DONE — Step 4 (8 transform/augmentation tests)
-│   ├── test_models.py            ✅ DONE — Step 5+6 (10 Base U-Net / joint model tests)
+│   ├── test_models.py            ✅ DONE — Steps 5+6+11 (13 model tests incl. Attention)
 │   ├── test_losses.py            ✅ DONE — Step 7 (3 tests)
 │   ├── test_metrics.py           ✅ DONE — Step 9 (5 tests)
-│   └── test_trainer.py           ✅ DONE — Step 8–10 (2 tests incl. resume/checkpoint/eval)
+│   ├── test_trainer.py           ✅ DONE — Steps 8–10 (2 tests incl. resume/checkpoint/eval)
+│   ├── test_visualize.py         ✅ DONE — Steps 12–13 (4 tests)
+│   └── test_infer_reporting.py   ✅ DONE — Steps 12–14 (3 tests: infer helpers/reporting)
 │
 ├── outputs/                      (gitignored)
 │   ├── runs/                     ← Per-run logs
@@ -925,6 +933,24 @@ Command: `python -m birdseg.cli.train --env local --num-epochs 2 --max-train-bat
 - these 2-epoch/limited-batch metrics are only a smoke test, **not** a final result. Smoke artifacts were deleted after verification.
 - full suite: **35 passed** (includes 2 trainer tests covering 2 epochs + resume + checkpoint/eval consistency on the synthetic mini-CUB).
 
+### XPU batch-size / VRAM benchmark — Attention U-Net on Arc B580 (Dec 30 2026)
+
+Setup: real transformed CUB training batch (256×256), `AttentionUNetWithClassifier` (32.62M params), bf16 autocast, `JointLoss`, Adam; metrics are from the same batch repeated 4× after the first-step kernel warm-up.
+
+| batch | peak allocated | peak reserved | steady step | img/s | observation |
+|---:|---:|---:|---:|---:|---|
+| 4 | 1.72 GiB | 1.95 GiB | 0.074 s | 54.3 | plenty free, slightly slower |
+| 6 | 2.35 GiB | 2.56 GiB | 0.105 s | 57.0 | — |
+| **8** | **2.99 GiB** | **3.35 GiB** | **0.134 s** | **59.6** | **current local default — best speed + lots of headroom** |
+| 12 | 4.28 GiB | 4.63 GiB | 0.200 s | 60.0 | essentially tied; less headroom |
+| 16 | 5.68 GiB | 6.36 GiB | 0.284 s | 56.4 | headroom remains, but slower per image |
+| 24 | 8.56 GiB | 9.77 GiB | 0.460 s | 52.2 | only ~0.47 GiB free after — risky |
+| 32 | 10.93 GiB | 12.41 GiB | 13.977 s | 2.3 | VRAM pressure/thrashing — **do not use** |
+
+CPU DataLoader throughput (same transform pipeline, batch 8): workers=2 → 259 img/s, workers=4 → 639 img/s, workers=6 → 1100 img/s. GPU training is ~60 img/s, so **`num_workers: 2` is already sufficient**; more workers only add startup/RAM (CPU: Ryzen 5 7500F, 6C/12T, 15.6 GB RAM).
+
+**Conclusion / decision:** keep local **batch_size: 8, num_workers: 2, bf16 AMP**. Larger physical batch uses the VRAM headroom but does not improve speed on this setup; it also reduces the number of optimizer steps per epoch and would require LR retuning to judge accuracy (test as a hyperparameter experiment / use gradient accumulation if a larger effective batch is desired). Cloud configs keep batch 16 as the standard CUDA setting (same model + AMP; GPU memory not yet benchmarked there).
+
 ---
 
 ## Step 9 — Evaluation & Metrics
@@ -1033,6 +1059,8 @@ python -m birdseg.cli.train --config configs/base.yaml --env local --num_epochs 
 
 ## Step 11 — Attention U-Net Model
 
+**Status: ✅ Complete.** Created `src/birdseg/models/attention_unet.py`; `build_model` now dispatches `attention_unet`; exports updated; added 3 tests to `tests/test_models.py`; XPU smoke training passed.
+
 ### What
 Upgrade the decoder to use **attention gates** on skip connections, per the [Attention U-Net paper](https://arxiv.org/abs/1804.03999).
 
@@ -1088,9 +1116,23 @@ print(f"Attn U-Net: {sum(p.numel() for p in model.parameters()):,} params")
 # Attention U-Net has slightly more params due to attention gates
 ```
 
+### Actual implementation (Step 11 done)
+- **`AttentionGate(gate_channels, skip_channels, inter_channels=out_channels//2)`**: 1×1 conv+BN for gate (`W_g`) and skip (`W_x`); gate upsampled to skip size if needed; `ReLU(W_g g + W_x x)` → 1×1 conv + BN + Sigmoid → `alpha`; returns `skip * alpha`.
+- **`AttentionUpBlock(in_channels, skip_channels, out_channels, bilinear=True)`**: same upsample/concatenate/DoubleConv layout as Base `UpBlock`, but the skip is attention-filtered first. Uses `UpBlock._match_spatial` for odd sizes.
+- **`AttentionUNet(UNet)`**: inherits the identical encoder, bottleneck, encoder-feature method and 1×1 output head; replaces the 4 decoder blocks with `AttentionUpBlock`s (one gate per skip level). Raw logits.
+- **`AttentionUNetWithClassifier`**: wraps `AttentionUNet` + the same `ClassifierHead(1024→512→256→200)` architecture; single encoder pass via `forward_with_features`; signature `classifier_dropout` matches `UNetWithClassifier`.
+- **`build_model`**: `"attention_unet"` → `AttentionUNetWithClassifier` (no longer raises NotImplemented).
+- **Parameter count: 32,619,509** (vs 32,093,897 joint Base U-Net → +525,612 attention params).
+- **Tests (3 new in `tests/test_models.py`)**: attention gate shape/range, AttentionUpBlock + AttentionUNet shapes & gates (small features), `AttentionUNetWithClassifier` factory + backprop through attention gates and classifier.
+- **Real XPU smoke training (Arc B580)**:
+  `.\.venv\Scripts\python.exe -m birdseg.cli.train --env local --backbone attention_unet --run-name _smoke_attention --num-epochs 1 --max-train-batches 4 --max-val-batches 2 --max-test-batches 2`
+  → model 32,619,509 params, `xpu:0`, bf16 AMP; epoch 1 20.4s, train_loss 3.4030, val_loss 4.2998. Smoke only (limited batches) — not final metrics; artifacts deleted after verification.
+
 ---
 
 ## Step 12 — Visualization & Demo Inference
+
+**Status: ✅ Complete.** Added `denormalize_image` + `plot_prediction_result` to `engine/visualize.py`; created `src/birdseg/cli/infer.py`; verified on the real validation image with the smoke Attention checkpoint; 4 visualization tests + 3 infer/reporting tests added.
 
 ### What
 Functions to produce the exact visual formats required by the guidelines.
@@ -1124,9 +1166,24 @@ overlay[mask > 0.5, 2] *= 0.6  # Reduce blue
 ```
 This creates a red-tinted overlay on the bird region.
 
+### Actual implementation (Step 12 done)
+- **`plot_prediction_result(image, true_mask, pred_mask, orig_class, pred_class, iou, save_path=None)`** creates 3 side-by-side panels titled exactly `Original image`, `Image + True mask overlay`, `Image + Predict mask overlay`, with suptitle:
+  `Original class - "..."` / `Predicted class - "..."` / `IoU - XX.X%`. Accepts CHW tensor or HWC numpy in [0,1]; saves PNG at 150 dpi if `save_path` given; returns Figure.
+- **`denormalize_image(image, mean, std)`** reverses ImageNet normalization for display.
+- **`cli/infer.py`** (headless Agg backend):
+  - args: `--config`, `--env`, `--model {unet,base_unet,attention_unet}`, `--checkpoint PATH`, `--split {train,val,test}`, `--index N` **or** `--random N`, `--seed`, `--device`, `--output-dir`.
+  - loads checkpoint metadata (`model_info`) to rebuild `UNetWithClassifier` or `AttentionUNetWithClassifier`, loads weights, runs eval on XPU/CUDA/CPU with bf16/fp16 autocast when enabled.
+  - uses deterministic `EvalTransforms` (no random augmentation); computes probabilities = `sigmoid(seg_logits)`; IoU via `compute_iou_single`; predicts class via `argmax(class_logits)`.
+  - prints `Original class`, `Predicted class`, `IoU`, and saves `outputs/exports/demo/<model>_<split>_<index>.png`.
+  - `--random N` prints a mean-IoU + accuracy summary across the sampled indices.
+- **Verified**: smoke attention checkpoint + real val image index 0 →
+  Original class `"Black footed Albatross"`, Predicted class `"Red headed Woodpecker"`, IoU `11.7%` (untrained 1-epoch smoke model — check of format only) → 3-panel PNG rendered correctly. Output located at `outputs/_smoke_demo/attention_unet_val_00000.png` during verification; deleted afterwards.
+
 ---
 
 ## Step 13 — Reporting
+
+**Status: ✅ Helpers + results notebook template complete.** Added `src/birdseg/engine/reporting.py`, `plot_training_curves`, `plot_confusion_matrix_heatmap`, and `notebooks/04_results.ipynb`. **Actual final figures/numbers are pending full training runs** (only limited-batch smoke runs were executed).
 
 ### What
 Generate all required plots and metric tables for the presentation.
@@ -1158,9 +1215,27 @@ Generate all required plots and metric tables for the presentation.
 | Macro R | ? | ? |
 | Macro F1 | ? | ? |
 
+### Actual implementation (Step 13 done)
+- **`engine/reporting.py`**
+  - `load_history(run_dir)` → `history.json` dictionary; `load_test_metrics(run_dir)` → flat test metrics.
+  - `build_comparison_table(metrics_by_model)` → pandas DataFrame (rows: mIoU, Top-1 Acc, Top-5 Acc, Macro P, Macro R, Macro F1; columns: model names).
+  - `comparison_table_markdown(table)` → markdown table string.
+  - `generate_run_report(run_dir, out_dir=None, model_name=None)` → loads history + metrics, saves `training_curves.png` and (if `confusion_matrix.npy` exists) `confusion_matrix_heatmap.png`; returns figure paths and metrics.
+  - `generate_comparison_report(run_dirs, out_dir)` → per-run reports + `comparison_table.csv` + `comparison_table.md`, returns table and paths.
+- **`engine/visualize.py`** additions:
+  - `plot_training_curves(train_history, val_history, save_path, model_name)` → 4 subplots: total loss, seg loss, cls loss, mIoU, each with train + val curves.
+  - `plot_confusion_matrix_heatmap(cm, class_names, save_path, title, normalize=True)` → seaborn row-normalized heatmap; 200×200; returns Figure.
+- **`notebooks/04_results.ipynb`** (8 cells, kernelspec `birdseg`) — ready-to-run after both full training runs:
+  - loads `outputs/runs/unet/` and `outputs/runs/attention_unet/`, raises a clear error if artifacts are missing
+  - calls `generate_comparison_report` → displays the comparison markdown/table, training curves, confusion heatmaps, detailed test metric table, and any demo figures
+  - expected output directory: `outputs/exports/final_report/`
+  - **not executed yet** because full models are not trained. After training run the notebook (or use its functions) to fill the final results.
+
 ---
 
 ## Step 14 — Tests
+
+**Status: ✅ Complete.** Full suite covers dataset, transforms, Base & Attention U-Net, losses, metrics, trainer/resume, visualization, inference helpers and reporting. **45 tests pass**, `ruff` clean.
 
 ### What
 Minimal tests to catch bugs early.
@@ -1190,11 +1265,26 @@ Minimal tests to catch bugs early.
 pytest tests/ -v
 ```
 
+### Actual test suite (45 tests)
+
+| File | Tests | Covers |
+|---|---|---|
+| `tests/test_dataset.py` | 7 | metadata, split manifest (stratified, deterministic, rejects test leakage), sample shapes/threshold, class distribution, transform hook, DataLoader batches |
+| `tests/test_transforms.py` | 8 | eval determinism, disabled augmentation, transform contract/randomness, flip alignment, geometric correlation, factory, `RepeatedDataset`, default loader wiring |
+| `tests/test_models.py` | 13 | DoubleConv/Down/Up shapes, odd sizes, raw logits, encoder features, gradients, `ClassifierHead`, `UNetWithClassifier`, `build_model`, AttentionGate/AttentionUpBlock/AttentionUNet/AttentionUNetWithClassifier |
+| `tests/test_losses.py` | 3 | Dice perfect/half/empty, BCEDice formula + differentiability, JointLoss components + backprop |
+| `tests/test_metrics.py` | 5 | Seg perfect/empty/half masks, sigmoid-from-logits, classification perfect, top-5 + shifted confusion matrix, IoU single helper |
+| `tests/test_trainer.py` | 2 | 2 epochs on mini-CUB with grad accumulation, checkpoints/history/evaluate/resume consistency, best-weight restore, empty val loader rejection |
+| `tests/test_visualize.py` | 4 | denormalize, prediction 3-panel titles/header, 4 training-curve subplots, confusion heatmap |
+| `tests/test_infer_reporting.py` | 3 | `_predict_one` output + saved PNG, checkpoint → unet/attention model rebuild, reporting figures + comparison table |
+
+All tests use the synthetic 4-class mini-CUB fixture on CPU (fast, no network/GPU dependency); real-data/XPU verification was run manually for Steps 2–12.
+
 ---
 
 ## Step 15 — Final all-in-one notebook
 
-**Status: ⬜ Pending — required final deliverable.** Built after Steps 4–14 are complete and verified.
+**Status: ✅ Complete & smoke-verified.** Built `notebooks/CSE428_Final_Project.ipynb` (48 cells: 23 code + 25 markdown) + companion `notebooks/CSE428_Final_Project_CELL_GUIDE.md` (48 cells explained). Executed end-to-end via nbclient on the local B580 with `CSE428_SMOKE=1`: **22.8 s, 0 errors**. Final clean copy has no outputs and defaults to the full 50-epoch runs; full training results are still pending.
 
 ### Goal
 Deliver **one notebook file, `notebooks/CSE428_Final_Project.ipynb`**, that you can upload to **Google Colab or Kaggle**, click **Run All**, and get the whole project shown in that notebook: setup → imports → data → EDA → augmentation → Base U-Net → results → Attention U-Net → results → comparison → demo → conclusion. It is the presentation/demo artifact; the modular `src/birdseg` package remains the development/test source of truth.
@@ -1218,9 +1308,29 @@ Deliver **one notebook file, `notebooks/CSE428_Final_Project.ipynb`**, that you 
 9. **Demo** — pick/random image index → model → required 3-panel output: `Original class - "..." / Predicted class - "..." / IoU - XX%`, `Original image` | `Image + True mask overlay` | `Image + Predict mask overlay`
 10. **Conclusion & saved outputs** — summary, figures, optional bonus results
 
+### Actual implementation (Steps 15 done)
+- **Files**: `notebooks/CSE428_Final_Project.ipynb` (94 KB, 48 cells) and `notebooks/CSE428_Final_Project_CELL_GUIDE.md` (36 KB, cell map + detailed explanation of all 48 cells).
+- **Self-contained**: all 23 code cells are inline — no `birdseg` imports. It imports only standard/third-party libraries; first cell checks/installs missing non-torch packages; second sets device/config; third auto-detects or downloads/extracts CUB-200-2011 (MD5-verified chunked download); fourth builds the stratified manifest. All later code is inline.
+- **Every code cell is preceded by a markdown cell explaining what happens.**
+- **Cell map**:
+  - 1–2: setup / imports / device / config / seed
+  - 3–4: dataset acquisition / metadata + stratified manifest
+  - 5–6: train/eval transforms / CUBDataset + repeated dataset + DataLoaders
+  - 7–10: class distribution / required 3×3 overlay grid / raw-vs-binary mask proof / coverage statistics
+  - 11: augmentation preview
+  - 12–14: Base U-Net blocks / classifier head + joint model / Attention U-Net + same head + factory
+  - 15–16: losses / metrics + evaluate
+  - 17–19: training engine / train Base U-Net / train Attention U-Net
+  - 20–21: train+val loss curves / test metrics + Base-vs-Attention table + confusion-matrix heatmaps
+  - 22: required 3-panel demo for 3 random test indices
+  - 23: summary + artifact list
+- **Run modes**: default = full (50 epochs each, augmentation factor 3, batch 16 CUDA / 8 XPU / 4 CPU); `CSE428_SMOKE=1` = quick check (1 epoch, 2 train batches, 1 val/test batch, batch 4, factor 1). Optional env: `CSE428_DATA_ROOT`, `CSE428_OUTPUT_DIR`.
+- **Smoke verification details**: nbclient with kernel `birdseg`, env `CSE428_SMOKE=1`, temp output dir; 48 cells / 23 code / **0 errors**, 22.8 s on B580 XPU. Verified generated artifacts: `class_distribution.png`, `mask_overlay_grid_3x3.png`, `mask_threshold_example.png`, `mask_coverage_distribution.png`, `augmentation_preview.png`, both training-curve PNGs, both confusion-heatmap PNGs, 3 demo PNGs, both best checkpoints, histories, test metrics, comparison CSV, `results_summary.json`. The demo figure showed the exact required header (`Original class`, `Predicted class`, `IoU`) + 3 panels. Final notebook file remains clean (0 outputs) and temp smoke outputs were deleted.
+- **Note**: `CSE428_SMOKE=1` results are for pipeline checking only — not final metrics. Full training has not been run yet; once executed, the notebook's saved outputs/figures/table become the final results. Best checkpoints are saved per run; auto-resume after disconnect is not built into the notebook (run on a GPU runtime that allows enough time, or save outputs to Drive).
+
 ### Practical compute notes
-- Training both joint models is heavy (two full runs). The notebook will support **checkpoint save/resume** (e.g. to Drive) and a `QUICK_DEMO`/epochs switch; the default final copy will have its executed outputs saved so all result cells display even without re-running hours of training.
-- The final tested notebook should have no errors in a fresh runtime (cell execution counts sequential, figures/metrics visible); then it becomes the file you upload for submission/demo.
+- Training both joint models is heavy (two full runs). The notebook uses the `CSE428_SMOKE=1` env switch for a fast check and saves best checkpoints/histories, but it does not auto-resume an interrupted run; for a full run choose a GPU runtime with enough time and optionally redirect `CSE428_OUTPUT_DIR` to Google Drive.
+- The repository copy of the notebook is clean (no outputs). After you execute the full run on Colab/Kaggle (or locally), save the executed copy so all figures/metrics are embedded for submission/demo.
 
 ### Completion checks
 - Upload to Colab/Kaggle and Run All (or local nbclient execution) with no cell errors.

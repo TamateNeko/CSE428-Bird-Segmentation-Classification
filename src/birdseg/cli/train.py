@@ -63,6 +63,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="environment config (default: auto-detect)")
     p.add_argument("--run-name", "--run_name", dest="run_name", default=None,
                    help="name for checkpoints/runs (default: model backbone)")
+    p.add_argument("--backbone", choices=["unet", "attention_unet"], default=None,
+                   help="override config.model.backbone")
     p.add_argument("--num-epochs", "--num_epochs", dest="num_epochs", type=_positive_int, default=None)
     p.add_argument("--batch-size", "--batch_size", dest="batch_size", type=_positive_int, default=None)
     p.add_argument("--learning-rate", "--learning_rate", "--lr", dest="learning_rate", type=float, default=None)
@@ -91,6 +93,8 @@ def main(argv: list[str] | None = None) -> int:
         overrides["training.learning_rate"] = args.learning_rate
     if args.seed is not None:
         overrides["training.seed"] = args.seed
+    if args.backbone is not None:
+        overrides["model.backbone"] = args.backbone
 
     cfg = load_config(args.config, env=args.env, overrides=overrides or None)
     if args.device is not None:

@@ -57,3 +57,5 @@ Thumbs.db
 
 # Secrets
 .env
+notebooks\CSE428_Final_Project_CELL_GUIDE.md
+notebooks\CSE428_Final_Project.ipynb

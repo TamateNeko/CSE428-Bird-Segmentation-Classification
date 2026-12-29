@@ -9,6 +9,6 @@ paths:
   checkpoints_dir: "./outputs/checkpoints"
 overrides:
   training:
-    batch_size: 8               # conservative for 12 GB VRAM at 256×256
+    batch_size: 8               # B580 benchmark: best speed (bs12 ~tie, bs16 slower, bs24 tight, bs32 thrashes)
     num_workers: 2              # Windows spawn workers
     amp_dtype: "bfloat16"       # supported by Arc B-Series; no GradScaler needed
