@@ -4,7 +4,7 @@
 
 ---
 
-## Status Snapshot (after Step 0)
+## Status Snapshot (after Step 1)
 
 | Item | State |
 |------|-------|
@@ -14,10 +14,11 @@
 | `README.md`, `IMPLEMENTATION_PLAN.md` | ✅ Done |
 | Local git repo + GitHub remote | ✅ Already initialized/pushed by owner (initial skeleton commit `c57bd8a`) |
 | **Step 0 — environment setup** | ✅ **Verified**: Python 3.13.14 `.venv`, **torch 2.16.0+xpu**, **torchvision 0.29.2+xpu**, `torch.xpu.is_available() == True`, **Intel(R) Arc(TM) B580 Graphics** (11,875 MB), XPU matmul + **bf16 autocast forward/backward/step** passed |
-| Steps 1–14 (all implementation code, notebooks) | ⬜ Not started |
+| **Step 1 — config & environment detection** | ✅ **Verified**: `src/birdseg/env.py` + `src/birdseg/config.py` implemented; local auto-load = xpu/batch 8/bf16, colab+kaggle = cuda/batch 16, dotted+nested overrides work, devices resolve `xpu:0`, AMP returns bf16/no-scaler on XPU and fp16/scaler on CUDA |
+| Steps 2–14 (dataset, models, training, notebooks) | ⬜ Not started |
 | Bonus A / B / C | ⬜ Not started (optional) |
 
-> **Step 0 is complete.** Setup scripts (`scripts/setup_env.ps1`, `scripts/setup_env.sh`) and the local `.venv` exist & were verified. No `birdseg` implementation modules exist yet. Next action: **Step 1**.
+> **Steps 0–1 are complete.** Setup scripts + `.venv` exist and were verified; `birdseg.env` and `birdseg.config` are implemented and pass their checks (`ruff check` clean). No dataset/model/training code exists yet. Next action: **Step 2**.
 
 ---
 
@@ -284,6 +285,8 @@ Expected locally: torch 2.16.x+xpu imports, **`CUDA: False`, `XPU: True`**, devi
 
 ## Step 1 — Config & Environment Detection
 
+**Status: ✅ Complete.** Files: `src/birdseg/env.py`, `src/birdseg/config.py`. Verified with `ruff check`.
+
 ### What
 Two files that let the rest of the code know *where things are* and *what settings to use*, regardless of whether you're on your laptop, Colab, or Kaggle.
 
@@ -300,25 +303,25 @@ Two files that let the rest of the code know *where things are* and *what settin
 
 **Key logic:**
 ```python
-def detect_environment() -> str:
-    if os.path.exists("/content"):       return "colab"
-    if os.path.exists("/kaggle"):        return "kaggle"
-    return "local"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]   # repository root regardless of cwd
 
-def resolve_paths(env_name: str) -> dict:
-    # Load configs/env_{env_name}.yaml
-    # Return {"data_root": ..., "outputs_dir": ..., "checkpoints_dir": ...}
+def detect_environment() -> str:
+    # BIRDSEG_ENV override -> "/content" => colab -> "/kaggle" => kaggle -> local
+
+def load_env_config(env_name=None, configs_dir=None) -> dict: ...
+def resolve_paths(env_name=None, configs_dir=None) -> dict[str, Path]:
+    # loads configs/env_{env_name}.yaml; relative local paths anchored at PROJECT_ROOT
+    # returns {"data_root": ..., "outputs_dir": ..., "checkpoints_dir": ...}
 
 def resolve_device(name: str = "auto", index: int = 0) -> torch.device:
-    # "auto": cuda → xpu → cpu; explicit "xpu" must be available and is checked:
-    #   torch.xpu.is_available()  -> else raise "Intel GPU driver not found / XPU torch not installed"
-    # returns torch.device("xpu", index) / torch.device("cuda", index) / torch.device("cpu")
+    # "auto": cuda → xpu → cpu (verified: returns xpu:0 on the Arc B580)
+    # explicit "xpu"/"cuda" checks availability and raises actionable RuntimeError if missing
 
 def autocast_settings(device, amp: bool, amp_dtype: str = "auto"):
     # xpu  -> (True, torch.bfloat16, use_scaler=False)
     # cuda -> (True, torch.float16,  use_scaler=True)
     # cpu  -> (False, None, False)
-    # explicit amp_dtype overrides "auto"; autograd remains fp32-safe
+    # explicit float16 -> GradScaler; explicit bfloat16 -> no scaler; aliases fp16/bf16 accepted
 ```
 
 **Why separate from config.py?** Paths and the accelerator change per machine; hyperparameters don't. `env_local.yaml` sets `device: "xpu"`, `device_index: 0` and local `overrides.training` (`batch_size: 8`, `num_workers: 2`, `amp_dtype: "bfloat16"`); Colab/Kaggle keep `device: "cuda"`. `config.py` deep-merges `overrides` on top of `base.yaml` after loading `base.yaml`.
@@ -327,10 +330,12 @@ def autocast_settings(device, amp: bool, amp_dtype: str = "auto"):
 **Purpose:** Load `configs/base.yaml` + optional CLI overrides into a typed Python dataclass.
 
 **What it does:**
-1. Reads `configs/base.yaml`
-2. Deep-merges the chosen `env_*.yaml` `overrides` section (e.g. local batch size 8)
-3. Applies any CLI overrides (e.g., `--learning_rate 0.0005`)
-4. Returns a `Config` dataclass with nested sections: `config.dataset`, `config.model`, `config.training`, etc. plus `config.device`.
+1. `load_config(base_path="configs/base.yaml", env=None, overrides=None)` — `env=None` auto-detects (local here)
+2. Deep-merges the chosen `env_*.yaml` `overrides` section (local: batch 8, workers 2, bf16)
+3. Applies optional overrides (dotted keys or nested mapping; unknown keys are rejected). Example:
+   `load_config(env="local", overrides={"training.learning_rate": 0.0005, "training": {"num_epochs": 5}})`
+4. Returns `Config` dataclasses: `dataset`, `model`, `augmentation`, `training`, `output`, plus `environment`, `device`, `device_index`, `paths` (absolute `Path`s).
+5. Validates ranges/types while loading (image size 2 values, mask threshold 0–255, val split, mean/std 3 channels, batch/epochs ≥ 1, learning rate > 0, known amp dtype, known device).
 
 **Why dataclasses?** Type hints + dot access (`config.training.batch_size`) instead of string keys (`config['training']['batch_size']`). Catches typos at write time.
 
@@ -339,15 +344,27 @@ def autocast_settings(device, amp: bool, amp_dtype: str = "auto"):
 from birdseg.config import load_config
 from birdseg.env import resolve_paths, resolve_device, autocast_settings
 
-cfg = load_config("configs/base.yaml")
-print(cfg.training.batch_size)       # 16
-print(cfg.model.features)            # [64, 128, 256, 512]
+cfg = load_config("configs/base.yaml")   # auto-detects -> local
+print(cfg.environment, cfg.device, cfg.device_index)  # local xpu 0
+print(cfg.training.batch_size)                        # 8  (local override; base was 16)
+print(cfg.training.amp_dtype)                         # bfloat16
+print(cfg.model.features)                             # [64, 128, 256, 512]
+print(cfg.paths.data_root)                            # D:\Projects All\CSE428\data\raw\CUB_200_2011
+
+colab = load_config(env="colab")
+print(colab.device, colab.training.batch_size, colab.training.num_workers)  # cuda 16 4
+kaggle = load_config(env="kaggle")
+print(kaggle.device, kaggle.training.batch_size)      # cuda 16
+
+ov = load_config(env="local", overrides={"training.learning_rate": 0.0005})
+print(ov.training.learning_rate, ov.training.batch_size)  # 0.0005 8
 
 paths = resolve_paths("local")
-print(paths["data_root"])            # ./data/raw/CUB_200_2011
+print(paths["data_root"])            # D:\Projects All\CSE428\data\raw\CUB_200_2011
 dev = resolve_device("xpu", 0)
 print(dev, autocast_settings(dev, True, "auto"))  # xpu:0 (True, torch.bfloat16, False)
 ```
+Run from the repo root with `.venv\Scripts\python.exe`, or run `ruff check src/birdseg/env.py src/birdseg/config.py`.
 
 ---
 

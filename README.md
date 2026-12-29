@@ -5,7 +5,7 @@ Course project on the [CUB-200-2011](https://www.vision.caltech.edu/datasets/cub
 **Goal:** segment the bird (binary mask, threshold 128) and classify the species (200 classes)
 with a joint model — first a Base U-Net + classifier head, then an Attention U-Net + the same classifier head.
 
-**Status:** ✅ Step 0 (environment setup) complete on the local Intel Arc B580; Steps 1–14 not started yet.
+**Status:** ✅ Steps 0–1 complete (environment setup on the local Intel Arc B580, plus `env.py` + `config.py`); Steps 2–14 not started yet.
 The full module-by-module plan is in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
 ## Compute targets (same code, three devices)
