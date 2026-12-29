@@ -4,6 +4,9 @@ from __future__ import annotations
 import pytest
 import torch
 
+from birdseg.config import Config
+from birdseg.models.build import UNetWithClassifier, build_model
+from birdseg.models.heads import ClassifierHead
 from birdseg.models.unet import DoubleConv, DownBlock, UNet, UpBlock
 
 SMALL_FEATURES = (8, 16, 32, 64)
@@ -99,3 +102,48 @@ def test_unet_rejects_bad_features():
         UNet(features=[])
     with pytest.raises(ValueError):
         UNet(features=(64, 0, 256, 512))
+
+
+def test_classifier_head_output_shape():
+    head = ClassifierHead(in_features=1024, num_classes=200, dropout=0.5).eval()
+    logits = head(torch.randn(2, 1024))
+    assert logits.shape == (2, 200)
+    assert torch.isfinite(logits).all()
+
+
+def test_unet_with_classifier_returns_both_logits_and_backpropagates():
+    model = UNetWithClassifier(
+        in_channels=3, out_channels=1, num_classes=7,
+        features=SMALL_FEATURES, classifier_dropout=0.1,
+    ).train()
+    x = torch.randn(2, 3, 64, 64)
+    seg_logits, class_logits = model(x)
+    assert seg_logits.shape == (2, 1, 64, 64)
+    assert class_logits.shape == (2, 7)
+    assert torch.isfinite(seg_logits).all() and torch.isfinite(class_logits).all()
+
+    loss = seg_logits.mean() + class_logits.square().mean()
+    loss.backward()
+    assert model.unet.enc1.block[0].weight.grad is not None
+    assert model.classifier_head.classifier[0].weight.grad is not None
+    assert model.unet.out_conv.weight.grad is not None
+
+
+def test_build_model_factory():
+    cfg = Config()
+    cfg.model.backbone = "unet"
+    cfg.dataset.num_classes = 7
+    cfg.model.features = list(SMALL_FEATURES)
+    model = build_model(cfg)
+    assert isinstance(model, UNetWithClassifier)
+    assert model.num_classes == 7
+    model.eval()
+    with torch.no_grad():
+        seg, cls = model(torch.randn(1, 3, 64, 64))
+    assert seg.shape == (1, 1, 64, 64)
+    assert cls.shape == (1, 7)
+
+    bad = Config()
+    bad.model.backbone = "not_a_model"
+    with pytest.raises(ValueError):
+        build_model(bad)

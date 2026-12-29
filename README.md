@@ -5,7 +5,7 @@ Course project on the [CUB-200-2011](https://www.vision.caltech.edu/datasets/cub
 **Goal:** segment the bird (binary mask, threshold 128) and classify the species (200 classes)
 with a joint model — first a Base U-Net + classifier head, then an Attention U-Net + the same classifier head.
 
-**Status:** ✅ Steps 0–5 complete (local Arc B580 XPU env, config, CUB dataset loader + split manifest, executed EDA notebook, train-only augmentation + factor-3 loader, Base U-Net); Steps 6–14 not started yet.
+**Status:** ✅ Steps 0–10 complete — local Arc B580 XPU env, config, dataset, EDA, augmentation, Base U-Net, classifier head + joint model, losses, training engine, metrics/evaluation, and training CLI. Steps 11–14 not started yet.
 The full module-by-module plan is in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
 **Dataset ready locally:** CUB-200-2011 at `data/raw/CUB_200_2011/` — 11,788 images + 11,788 masks, 200 classes.
@@ -16,6 +16,12 @@ Manifest `data/interim/splits.csv`: **5,194 train / 800 val / 5,794 test** (offi
 **Augmentation (Step 4):** `src/birdseg/data/transforms.py` — Albumentations dual image+mask transforms (horizontal flip, affine scale/rotate, brightness/contrast, image-only Gaussian noise) + ImageNet normalization; train-only `RepeatedDataset` factor 3; 15 tests pass.
 
 **Base U-Net (Step 5):** `src/birdseg/models/unet.py` — `DoubleConv`/`DownBlock`/`UpBlock`/`UNet`; 31.38M params; raw logits; encoder bottleneck features `(B,1024)`. Tests: 22 passed.
+
+**Joint training (Steps 6–10):** `models/heads.py` + `models/build.py` (UNetWithClassifier, 32.09M params) · `engine/losses.py` · `engine/metrics.py` + `evaluate.py` · `engine/train.py` (AMP, grad accumulation, checkpoints, resume) · `cli/train.py`. Smoke-tested on the B580 XPU: 2 epochs + resume to epoch 3. Tests: 35 passed.
+
+```powershell
+.\.venv\Scripts\python.exe -m birdseg.cli.train --env local   # full training on the Arc B580
+```
 
 **Final deliverable (planned, Step 15):** `notebooks/CSE428_Final_Project.ipynb` — one self-contained, upload-and-Run-All notebook for Colab/Kaggle containing setup, data, EDA, augmentation, Base U-Net, metrics, Attention U-Net, comparison and demo.
 

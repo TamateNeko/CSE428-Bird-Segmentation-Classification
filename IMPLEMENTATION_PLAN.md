@@ -4,7 +4,7 @@
 
 ---
 
-## Status Snapshot (after Step 5)
+## Status Snapshot (after Step 10)
 
 | Item | State |
 |------|-------|
@@ -20,11 +20,17 @@
 | **Step 3 — EDA notebook** | ✅ **Executed end-to-end**: `notebooks/01_eda.ipynb` (14 cells, outputs embedded), `engine/visualize.py` EDA helpers, 4 figures in `outputs/exports/eda/`; 200-class distribution, required 3×3 red-overlay grid, raw-vs-binary mask proof, mask coverage over all 5,194 train masks |
 | **Step 4 — augmentation / transforms** | ✅ **Verified**: `data/transforms.py` (Albumentations dual image+mask, ImageNet normalization) + `RepeatedDataset` factor 3 integrated into `get_dataloaders`; **15 pytest tests pass**; real data: train loader 15,582 samples → 1,947 batches, val 100, test 725; masks stay binary & aligned |
 | **Step 5 — Base U-Net** | ✅ **Verified**: `models/unet.py` (`DoubleConv`, `DownBlock`, `UpBlock`, `UNet`) + exports; **31,384,833 params (31.4M)**; raw logits; `get_encoder_features` → `(B,1024)`; **22 pytest tests pass**; XPU bf16 batch-8 fwd/bwd/Adam OK (peak 2.25 GiB, ~0.11 s/step steady state after warm-up) |
-| Steps 6–14 (classifier head, losses, training, notebooks) | ⬜ Not started |
+| **Step 6 — classifier head + joint model** | ✅ `models/heads.py` (`ClassifierHead`) + `models/build.py` (`UNetWithClassifier`, `build_model`); single encoder pass via `forward_with_features`; **32,093,897 total params**; raw seg+class logits |
+| **Step 7 — losses** | ✅ `engine/losses.py` — `DiceLoss`, `BCEDiceLoss` (BCEWithLogits on raw logits + Dice on sigmoid), `JointLoss` (seg + cls weighted); 3 new tests |
+| **Step 8 — training engine** | ✅ `engine/train.py` — `Trainer`: device-aware AMP (XPU bf16 / CUDA fp16+GradScaler / CPU off), grad accumulation & clipping, schedulers, early stopping, best+latest checkpoints, history JSON, resume, test evaluation |
+| **Step 9 — metrics + evaluate** | ✅ `engine/metrics.py` (per-image mIoU, mean Dice, top-1/top-5, macro P/R/F1, 200×200 confusion matrix, `compute_iou_single`) + `engine/evaluate.py` (`evaluate` returns metrics + loss + confusion matrix); 5 new tests |
+| **Step 10 — training CLI** | ✅ `cli/train.py` — env/overrides, resume, smoke-batch limits; saves `history.json`, `test_metrics.json`, `confusion_matrix.npy`, `config.json`. Real XPU smoke train (2 epochs, limited batches) + resume to epoch 3 passed. `cli/infer.py` stays in Step 12 |
+| **Test suite** | ✅ **35 tests pass** (`7 dataset + 8 transforms + 10 models + 3 losses + 5 metrics + 2 trainer`), `ruff` clean |
+| Steps 11–14 (Attention U-Net, visualization/infer, reporting, final tests) | ⬜ Not started |
 | **Step 15 — final ALL-IN-ONE notebook** (`notebooks/CSE428_Final_Project.ipynb`, upload to Colab/Kaggle → Run All) | ⬜ **Required final deliverable — not built yet** (assembled after Steps 4–14) |
 | Bonus A / B / C | ⬜ Not started (optional) |
 
-> **Steps 0–5 are complete.** Environment, config, dataset, EDA, augmentation, and the Base U-Net architecture are implemented and verified. No classifier head / training code exists yet. Next action: **Step 6 (classifier head + joint model)**. The separate step notebooks are for development; the final deliverable for presentation/demo is the single self-contained Step 15 notebook that will include every section and result.
+> **Steps 0–10 are complete.** A full Base U-Net + classifier head can now be trained jointly from the CLI; checkpoints, metrics and resume work on the local Arc B580. Next action: **Step 11 (Attention U-Net)**. The final deliverable for presentation/demo is the single self-contained Step 15 notebook that will include every section and result.
 
 ---
 
@@ -143,8 +149,8 @@ vision_project/                          ← D:\Projects All\CSE428\
 ├── src/
 │   └── birdseg/                  ← Our installable package
 │       ├── __init__.py           ✅ DONE (empty)
-│       ├── env.py                ← Step 1
-│       ├── config.py             ← Step 1
+│       ├── env.py                ✅ DONE — Step 1 (+ seed_everything in Step 8)
+│       ├── config.py             ✅ DONE — Step 1 (+ augmentation/training validation)
 │       ├── data/
 │       │   ├── __init__.py       ✅ DONE (package marker)
 │       │   ├── manifest.py       ✅ DONE — Step 2 (metadata + stratified split manifest)
@@ -154,18 +160,18 @@ vision_project/                          ← D:\Projects All\CSE428\
 │       │   ├── __init__.py       ✅ DONE (package marker)
 │       │   ├── unet.py           ✅ DONE — Step 5 (DoubleConv, DownBlock, UpBlock, UNet)
 │       │   ├── attention_unet.py ← Step 11
-│       │   ├── heads.py          ← Step 6
-│       │   └── build.py          ← Step 6 (factory)
+│       │   ├── heads.py          ✅ DONE — Step 6 (ClassifierHead)
+│       │   └── build.py          ✅ DONE — Step 6 (UNetWithClassifier, build_model factory)
 │       ├── engine/
 │       │   ├── __init__.py       ✅ DONE (package marker)
-│       │   ├── losses.py         ← Step 7
-│       │   ├── train.py          ← Step 8
-│       │   ├── evaluate.py       ← Step 9
-│       │   ├── metrics.py        ← Step 9
+│       │   ├── losses.py         ✅ DONE — Step 7 (DiceLoss, BCEDiceLoss, JointLoss)
+│       │   ├── train.py          ✅ DONE — Step 8 (Trainer)
+│       │   ├── evaluate.py       ✅ DONE — Step 9 (evaluate)
+│       │   ├── metrics.py        ✅ DONE — Step 9 (Segmentation/ClassificationMetrics)
 │       │   └── visualize.py      ✅ DONE — Step 3 EDA helpers (Step 12 adds result helpers)
 │       └── cli/
 │           ├── __init__.py       ✅ DONE (package marker)
-│           ├── train.py          ← Step 10
+│           ├── train.py          ✅ DONE — Step 10 (training CLI)
 │           └── infer.py          ← Step 12
 │
 ├── scripts/
@@ -177,8 +183,10 @@ vision_project/                          ← D:\Projects All\CSE428\
 │   ├── conftest.py               ✅ DONE — Step 2 (synthetic mini-CUB fixture)
 │   ├── test_dataset.py           ✅ DONE — Step 2 (7 dataset/manifest tests)
 │   ├── test_transforms.py        ✅ DONE — Step 4 (8 transform/augmentation tests)
-│   ├── test_models.py            ✅ DONE — Step 5 (7 Base U-Net tests)
-│   └── test_losses.py            ← Step 14
+│   ├── test_models.py            ✅ DONE — Step 5+6 (10 Base U-Net / joint model tests)
+│   ├── test_losses.py            ✅ DONE — Step 7 (3 tests)
+│   ├── test_metrics.py           ✅ DONE — Step 9 (5 tests)
+│   └── test_trainer.py           ✅ DONE — Step 8–10 (2 tests incl. resume/checkpoint/eval)
 │
 ├── outputs/                      (gitignored)
 │   ├── runs/                     ← Per-run logs
@@ -718,6 +726,8 @@ assert torch.allclose(logits, logits2) and torch.allclose(feats, pooled)
 
 ## Step 6 — Classifier Head + Joint Model
 
+**Status: ✅ Complete.** Created `src/birdseg/models/heads.py` (`ClassifierHead`) and `src/birdseg/models/build.py` (`UNetWithClassifier`, `build_model`), updated `models/__init__.py`, added 3 tests to `tests/test_models.py`.
+
 ### What
 Attach a classification branch to the U-Net encoder so we train segmentation AND classification simultaneously.
 
@@ -747,11 +757,16 @@ Wraps `UNet` + `ClassifierHead`. Its `forward(x)` returns `(seg_logits, class_lo
 
 ```python
 def forward(self, x):
-    seg_logits = self.unet(x)                      # (B,1,H,W) raw logits
-    bottleneck_feats = self.unet.get_encoder_features(x)  # (B,1024)
-    class_logits = self.classifier_head(bottleneck_feats) # (B,200)
+    seg_logits, bottleneck_feats = self.unet.forward_with_features(x)  # ONE encoder pass
+    class_logits = self.classifier_head(bottleneck_feats)              # (B,200)
     return seg_logits, class_logits
 ```
+
+**Actual implementation notes**
+- `ClassifierHead(in_features=1024, num_classes=200, dropout=0.5)`: `Linear(1024→512) → BatchNorm1d → ReLU → Dropout → Linear(512→256) → BatchNorm1d → ReLU → Dropout → Linear(256→num_classes)` — raw logits.
+- `UNetWithClassifier(in_channels=3, out_channels=1, num_classes=200, features=[64,128,256,512], classifier_dropout=0.5, bilinear=True)` uses `UNet.forward_with_features(x)` so the encoder runs **once** for both heads; returns `(seg_logits (B,1,H,W), class_logits (B,200))` raw logits. Also has `forward_segmentation(x)`.
+- `build_model(config)` reads `config.model.backbone`: `"unet"` → `UNetWithClassifier`; `"attention_unet"` will dispatch to the Step 11 class; unknown → `ValueError`.
+- Total parameters of the configured joint model: **32,093,897** (UNet 31,384,833 + classifier head 709,064).
 
 **Why raw logits?** `BCEWithLogitsLoss` fuses sigmoid + BCE numerically safely, and PyTorch autocast (XPU bfloat16 / CUDA float16) forbids `BCELoss` after an explicit sigmoid. Metrics/inference apply `torch.sigmoid(seg_logits)` themselves.
 
@@ -773,6 +788,8 @@ print(cls.shape)  # (2, 200)
 ---
 
 ## Step 7 — Loss Functions
+
+**Status: ✅ Complete.** Created `src/birdseg/engine/losses.py`; added `tests/test_losses.py` (3 tests).
 
 ### What
 The loss that combines segmentation error and classification error into one number for backpropagation.
@@ -814,9 +831,16 @@ print(result['seg'].item())    # Segmentation component
 print(result['cls'].item())    # Classification component
 ```
 
+**Actual implementation notes**
+- `DiceLoss(smooth=1.0)(probs, target)`: per-sample soft Dice on probabilities; returns `1 - mean(dice)`; perfect → 0; both empty → dice 1 → loss 0; shape mismatch → `ValueError`.
+- `BCEDiceLoss(bce_weight=0.5, dice_weight=0.5)(seg_logits, target)`: `0.5 × BCEWithLogitsLoss(logits, target) + 0.5 × DiceLoss(sigmoid(logits.float()), target)`. Verified equal to the manual formula and differentiable; safe under autocast.
+- `JointLoss(seg_weight=1.0, cls_weight=0.5)`: returns `{'total', 'seg', 'cls'}` — `total` keeps the graph; `seg`/`cls` are detached for logging. `total = seg_weight × seg + cls_weight × CE(class_logits, labels)`.
+
 ---
 
 ## Step 8 — Training Engine
+
+**Status: ✅ Complete.** Created `src/birdseg/engine/train.py` (`Trainer`), added `seed_everything()` to `env.py`, validated training hyperparameters in `config.py`, and added the Trainer/CLI integration test in `tests/test_trainer.py`.
 
 ### What
 The main training loop that runs for N epochs, handles validation, checkpointing, and early stopping.
@@ -879,9 +903,33 @@ results = trainer.train()
 print(results['best_val_loss'])
 ```
 
+### Actual implementation notes
+- `Trainer(model, train_loader, val_loader, config, device, run_name=None, verbose=True)` — `device` may be `torch.device` or config string (`"auto"|"xpu"|"cuda"|"cpu"`).
+- AMP from `autocast_settings()`: **XPU bf16 no scaler**, **CUDA fp16 + `torch.amp.GradScaler`**, **CPU off**. Gradient accumulation divides each micro-batch loss by its actual group size (including the final shorter group); gradients are clipped to norm 1.0 before every optimizer step.
+- Optimizers: `adam`, `adamw`, `sgd`; schedulers: `cosine`, `step`, `plateau`, `none`; `ReduceLROnPlateau` steps with validation loss.
+- Saves best + latest checkpoints to `outputs/checkpoints/<run_name>/best_model.pth` and `latest_model.pth`; checkpoint includes model/optimizer/scheduler state, next epoch, best val loss/epoch, patience counter, histories and model info.
+- `load_checkpoint(path)` restores everything and resumes at `next_epoch`; after `train()` finishes the best weights are loaded into the model.
+- Writes `outputs/runs/<run_name>/history.json` (train + val metrics per epoch).
+- `evaluate_test(test_loader)` calls `evaluate` with the configured JointLoss and returns all metrics + confusion matrix.
+- `seed_everything(seed)` seeds Python, NumPy, PyTorch, CUDA and XPU.
+- `run_name` defaults to `config.output.run_name` unless it is `"default"`, then to `config.model.backbone`.
+
+### Real end-to-end verification (local Arc B580)
+Command: `python -m birdseg.cli.train --env local --num-epochs 2 --max-train-batches 4 --max-val-batches 2 --max-test-batches 2 --run-name _smoke_step10`
+
+- environment `local` → `xpu:0`; model `unet` **32,093,897 params**; **AMP=True dtype=torch.bfloat16**
+- epoch 1: 18.5s, train_loss 3.4962, val_loss 3.4020, val_mIoU 0.1679, val_top5 0.1875 (best)
+- epoch 2: 10.3s, train_loss 3.4472, val_loss 3.4367, lr 5e-4 (cosine)
+- files produced: `outputs/runs/_smoke_step10/{history.json,test_metrics.json,confusion_matrix.npy,config.json}` and `outputs/checkpoints/_smoke_step10/{best_model.pth,latest_model.pth}`
+- resume check: `--resume auto --num-epochs 3` loaded `latest_model.pth` (epoch 2) and trained epoch 3; history has 3 epochs
+- these 2-epoch/limited-batch metrics are only a smoke test, **not** a final result. Smoke artifacts were deleted after verification.
+- full suite: **35 passed** (includes 2 trainer tests covering 2 epochs + resume + checkpoint/eval consistency on the synthetic mini-CUB).
+
 ---
 
 ## Step 9 — Evaluation & Metrics
+
+**Status: ✅ Complete.** Created `src/birdseg/engine/metrics.py` (`SegmentationMetrics`, `ClassificationMetrics`, `compute_iou_single`) and `src/birdseg/engine/evaluate.py` (`evaluate`); added `tests/test_metrics.py` (5 tests).
 
 ### What
 Compute all required metrics and generate the confusion matrix.
@@ -918,9 +966,18 @@ print(results['macro_f1'])       # e.g. 0.43
 print(results['confusion_matrix'].shape)  # (200, 200)
 ```
 
+### Actual implementation notes
+- `SegmentationMetrics(threshold=0.5)`: `update(seg_logits, target, from_logits=True)` uses `sigmoid(logits) > threshold`, per-image foreground IoU & Dice (float32); both-empty image → IoU 1.0; `compute() → {'mIoU', 'mean_Dice'}`.
+- `ClassificationMetrics(num_classes=200, top_k=5)`: accumulates softmax probabilities; `compute() → {'top1_acc','top5_acc','macro_precision','macro_recall','macro_f1'}`; top-k = `min(top_k, num_classes)`; macro metrics use sklearn with `labels=range(num_classes)`, `average="macro"`, `zero_division=0`; `get_confusion_matrix()` → `(200,200)` int64 rows=true / cols=predicted.
+- `compute_iou_single(pred_mask, true_mask, threshold=0.5)`: helper for the Step 12 demo; accepts probabilities or logits.
+- `evaluate(model, data_loader, device, num_classes=200, loss_fn=None)` returns flat dict: required metrics + `loss`, `seg_loss`, `cls_loss` (if batches exist), `num_samples`, and `confusion_matrix` (numpy `(num_classes,num_classes)`). It restores the model's original train/eval mode.
+- Verified tests cover perfect/empty/half masks, sigmoid threshold from logits, perfect classification, shifted top-5 case + confusion matrix, and `compute_iou_single`.
+
 ---
 
 ## Step 10 — CLI Entry Points
+
+**Status: ✅ Training CLI complete.** Created `src/birdseg/cli/train.py`; tested with a real XPU smoke run and resume (details in Step 8). **`src/birdseg/cli/infer.py` is delivered in Step 12** (it needs the Step 12 prediction visualization).
 
 ### What
 Command-line scripts so you can run training and inference without editing code.
@@ -939,9 +996,24 @@ python -m birdseg.cli.train --config configs/base.yaml --env colab --num_epochs 
 4. Build dataloaders via `get_dataloaders(config)`
 5. Create Trainer and call `trainer.train()`
 6. Run final evaluation on test set
-7. Save all figures and metrics
+7. Save metrics (`test_metrics.json`, `confusion_matrix.npy`, `config.json`) and history (`history.json`) — reporting figures are produced in Step 13
+
+**Implemented CLI options (`python -m birdseg.cli.train`)**:
+`--config` (default `configs/base.yaml`), `--env local|colab|kaggle` (default auto-detect), `--run-name`, `--num-epochs/--num_epochs`, `--batch-size`, `--learning-rate/--lr`, `--seed`, `--device auto|xpu|cuda|cpu`, `--device-index`, `--resume <path>|auto`, `--max-train-batches`, `--max-val-batches`, `--max-test-batches` (smoke), `--quiet`.
+
+Outputs:
+- `outputs/runs/<run_name>/history.json` (train + val per epoch)
+- `outputs/runs/<run_name>/test_metrics.json`, `confusion_matrix.npy`, `config.json`
+- `outputs/checkpoints/<run_name>/best_model.pth`, `latest_model.pth`
+
+Example smoke command actually run on XPU:
+```powershell
+.\.venv\Scripts\python.exe -m birdseg.cli.train --env local --num-epochs 2 `
+  --max-train-batches 4 --max-val-batches 2 --max-test-batches 2 --run-name _smoke_step10
+```
 
 #### `src/birdseg/cli/infer.py`
+*(Implemented in Step 12 — placeholder specification below.)*
 ```bash
 python -m birdseg.cli.infer --model base_unet --index 42
 python -m birdseg.cli.infer --model attention_unet --random 9

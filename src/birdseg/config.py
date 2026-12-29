@@ -261,6 +261,14 @@ def load_config(
         raise ValueError("training.batch_size and training.num_epochs must be >= 1.")
     if float(training.learning_rate) <= 0:
         raise ValueError("training.learning_rate must be > 0.")
+    if int(training.grad_accum_steps) < 1:
+        raise ValueError("training.grad_accum_steps must be >= 1.")
+    if str(training.optimizer).lower() not in {"adam", "adamw", "sgd"}:
+        raise ValueError(f"Unknown optimizer '{training.optimizer}'.")
+    if str(training.scheduler).lower() not in {"cosine", "step", "plateau", "none"}:
+        raise ValueError(f"Unknown scheduler '{training.scheduler}'.")
+    if int(training.early_stopping_patience) < 0:
+        raise ValueError("training.early_stopping_patience must be >= 0.")
     if training.amp_dtype not in {"auto", "float16", "bfloat16", "fp16", "bf16"}:
         raise ValueError(f"Unsupported training.amp_dtype: {training.amp_dtype}")
 

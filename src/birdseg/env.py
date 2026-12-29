@@ -216,3 +216,20 @@ def autocast_settings(
 
     use_grad_scaler = dtype == torch.float16
     return True, dtype, use_grad_scaler
+
+
+def seed_everything(seed: int = 42) -> None:
+    """Seed Python, NumPy, PyTorch and CUDA/XPU RNGs where available."""
+    import random
+
+    import numpy as np
+
+    torch = _require_torch()
+    seed = int(seed)
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+    if hasattr(torch, "xpu") and torch.xpu.is_available() and hasattr(torch.xpu, "manual_seed_all"):
+        torch.xpu.manual_seed_all(seed)
