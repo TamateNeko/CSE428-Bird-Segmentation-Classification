@@ -5,8 +5,24 @@ Course project on the [CUB-200-2011](https://www.vision.caltech.edu/datasets/cub
 **Goal:** segment the bird (binary mask, threshold 128) and classify the species (200 classes)
 with a joint model — first a Base U-Net + classifier head, then an Attention U-Net + the same classifier head.
 
-**Status:** 🧱 Skeleton only. No code has been implemented yet.
+**Status:** ✅ Step 0 (environment setup) complete on the local Intel Arc B580; Steps 1–14 not started yet.
 The full module-by-module plan is in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+
+## Compute targets (same code, three devices)
+
+| Where | GPU | PyTorch build | `device` | AMP |
+|---|---|---|---|---|
+| **Local (Windows 11)** | Intel Arc B580 (12 GB, Battlemage) | XPU wheels: `pip install torch torchvision --index-url https://download.pytorch.org/whl/xpu` | `xpu` | bfloat16, no GradScaler |
+| **Google Colab** | NVIDIA T4 / L4 / A100 | CUDA torch preinstalled — don't reinstall | `cuda` | float16 + GradScaler |
+| **Kaggle** | NVIDIA T4 / P100 | CUDA torch preinstalled — don't reinstall | `cuda` | float16 + GradScaler |
+
+- Local setup: `powershell -ExecutionPolicy Bypass -File .\scripts\setup_env.ps1` (Python 3.13 `.venv` + XPU wheels).
+- Colab / Kaggle: `bash scripts/setup_env.sh` (keeps preinstalled CUDA torch).
+- No `.cuda()` in code: everything uses `.to(device)` and `torch.autocast(device_type=device.type, ...)`.
+- Official PyTorch Intel GPU docs: https://docs.pytorch.org/docs/stable/notes/get_start_xpu.html
+
+**Verified locally:** Python 3.13.14 · torch 2.16.0+xpu · torchvision 0.29.2+xpu · `torch.xpu.is_available() == True`
+· Intel(R) Arc(TM) B580 Graphics (11,875 MB) · XPU matmul and bfloat16 autocast forward/backward/optimizer step passed.
 
 ## Repository layout
 

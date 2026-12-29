@@ -1,7 +1,14 @@
-# Local machine paths (Windows / Linux desktop with GPU)
+# Local machine: Windows 11 + Intel Arc B580 (Battlemage, 12 GB VRAM, no CUDA)
+# PyTorch talks to it through the native XPU backend (pip index: .../whl/xpu).
 environment: "local"
+device: "xpu"
+device_index: 0
 paths:
   data_root: "./data/raw/CUB_200_2011"
   outputs_dir: "./outputs"
   checkpoints_dir: "./outputs/checkpoints"
-device: "cuda"                  # cuda | cpu
+overrides:
+  training:
+    batch_size: 8               # conservative for 12 GB VRAM at 256×256
+    num_workers: 2              # Windows spawn workers
+    amp_dtype: "bfloat16"       # supported by Arc B-Series; no GradScaler needed

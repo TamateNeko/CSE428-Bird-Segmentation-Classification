@@ -46,7 +46,6 @@ outputs/exports/*
 !outputs/checkpoints/.gitkeep
 !outputs/exports/.gitkeep
 
-checkpoints/
 *.pth
 *.pt
 *.ckpt

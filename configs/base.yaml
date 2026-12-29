@@ -22,6 +22,7 @@ model:
 
 augmentation:
   enabled: true
+  factor: 3                     # each train image used 3x per epoch with fresh random augmentation
   horizontal_flip: true
   vertical_flip: false
   random_rotate_limit: 15       # degrees
@@ -43,7 +44,8 @@ training:
   seg_loss_weight: 1.0          # weight for segmentation loss in joint loss
   cls_loss_weight: 0.5          # weight for classification loss in joint loss
   grad_accum_steps: 1           # gradient accumulation steps
-  amp: true                     # mixed precision (fp16/bf16)
+  amp: true                     # mixed precision; auto-disabled on CPU
+  amp_dtype: "auto"             # auto → bfloat16 on xpu, float16 on cuda; or explicit float16/bfloat16
   early_stopping_patience: 10
   seed: 42
   num_workers: 4

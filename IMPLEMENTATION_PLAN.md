@@ -4,6 +4,23 @@
 
 ---
 
+## Status Snapshot (after Step 0)
+
+| Item | State |
+|------|-------|
+| Skeleton folders + `.gitkeep` placeholders | ✅ Done |
+| `configs/base.yaml` + local / colab / kaggle env configs | ✅ Done — local **xpu** (B580), colab/kaggle **cuda**, local overrides (batch 8, 2 workers, bf16) |
+| `pyproject.toml`, `.gitignore`, package `__init__.py` markers | ✅ Done (audit fixes applied) |
+| `README.md`, `IMPLEMENTATION_PLAN.md` | ✅ Done |
+| Local git repo + GitHub remote | ✅ Already initialized/pushed by owner (initial skeleton commit `c57bd8a`) |
+| **Step 0 — environment setup** | ✅ **Verified**: Python 3.13.14 `.venv`, **torch 2.16.0+xpu**, **torchvision 0.29.2+xpu**, `torch.xpu.is_available() == True`, **Intel(R) Arc(TM) B580 Graphics** (11,875 MB), XPU matmul + **bf16 autocast forward/backward/step** passed |
+| Steps 1–14 (all implementation code, notebooks) | ⬜ Not started |
+| Bonus A / B / C | ⬜ Not started (optional) |
+
+> **Step 0 is complete.** Setup scripts (`scripts/setup_env.ps1`, `scripts/setup_env.sh`) and the local `.venv` exist & were verified. No `birdseg` implementation modules exist yet. Next action: **Step 1**.
+
+---
+
 ## Table of Contents
 
 1. [Project Overview](#1-project-overview)
@@ -72,6 +89,25 @@ Both share the same classifier head attached to the encoder bottleneck.
 | Demonstration | 6% |
 | Viva | 6% |
 
+### Guidelines requirement → where it is delivered
+
+| Requirement (from the PDF) | Delivered by | Step |
+|---|---|---|
+| Load data, observe class distribution | class-count bar chart in `notebooks/01_eda.ipynb` | 2, 3 |
+| Threshold grayscale mask at 128 → binary | `mask = (mask >= 128)` in `CUBDataset` | 2 |
+| 9 random indices → 3×3 image + mask overlay grid | `plot_mask_overlay_grid` called from EDA notebook | 3, 12 |
+| Augment train set only, reasonable factor, keep validation set | `transforms.py`, stratified split manifest, `augmentation.*` in `base.yaml` | 2, 4 |
+| Base U-Net architecture | `models/unet.py` | 5 |
+| Classifier head attached to encoder output, trained together | `models/heads.py`, `JointLoss`, `Trainer` | 6, 7, 8 |
+| Any image index → original class, predicted class, IoU, and 3 panels: `Original image` / `Image + True mask overlay` / `Image + Predict mask overlay` | `cli/infer.py` + `engine/visualize.py` | 10, 12 |
+| Attention U-Net with the same classifier head, trained together, same presentation format | `models/attention_unet.py` | 11 |
+| Training + validation loss curves inside the notebook | `notebooks/04_results.ipynb` | 8, 13 |
+| mIoU for segmentation | `engine/metrics.py`, `engine/evaluate.py` | 9 |
+| Top-1 & Top-5 accuracy, macro precision / recall / F1 | `engine/metrics.py` | 9 |
+| Confusion-matrix heatmap | `engine/visualize.py` + results notebook | 9, 13 |
+| Presentation, random-index demo, viva understanding | results notebook + Appendix + explanations in every step | 12, 13, Appendix |
+| Bonus 1–3 (optional) | Bonus A / B / C below | Bonus A, B, C |
+
 ---
 
 ## 2. File Structure Reference
@@ -92,7 +128,8 @@ vision_project/                          ← D:\Projects All\CSE428\
 ├── notebooks/
 │   ├── 01_eda.ipynb              ← Step 3
 │   ├── 02_train_colab.ipynb      ← Step 10 (Colab launcher)
-│   └── 03_train_kaggle.ipynb     ← Step 10 (Kaggle runner)
+│   ├── 03_train_kaggle.ipynb     ← Step 10 (Kaggle runner)
+│   └── 04_results.ipynb          ← Step 13 (curves, metrics table, demo)
 │
 ├── src/
 │   └── birdseg/                  ← Our installable package
@@ -100,24 +137,30 @@ vision_project/                          ← D:\Projects All\CSE428\
 │       ├── env.py                ← Step 1
 │       ├── config.py             ← Step 1
 │       ├── data/
+│       │   ├── __init__.py       ✅ DONE (package marker)
 │       │   ├── dataset.py        ← Step 2
 │       │   └── transforms.py     ← Step 4
 │       ├── models/
+│       │   ├── __init__.py       ✅ DONE (package marker)
 │       │   ├── unet.py           ← Step 5
 │       │   ├── attention_unet.py ← Step 11
 │       │   ├── heads.py          ← Step 6
 │       │   └── build.py          ← Step 6 (factory)
 │       ├── engine/
+│       │   ├── __init__.py       ✅ DONE (package marker)
 │       │   ├── losses.py         ← Step 7
 │       │   ├── train.py          ← Step 8
 │       │   ├── evaluate.py       ← Step 9
-│       │   └── metrics.py        ← Step 9
+│       │   ├── metrics.py        ← Step 9
+│       │   └── visualize.py      ← Step 12
 │       └── cli/
+│           ├── __init__.py       ✅ DONE (package marker)
 │           ├── train.py          ← Step 10
 │           └── infer.py          ← Step 12
 │
 ├── scripts/
 │   ├── setup_env.sh              ← Step 0
+│   ├── setup_env.ps1             ← Step 0 (Windows)
 │   └── sync_artifacts.sh         ← (optional, for cloud)
 │
 ├── tests/
@@ -140,31 +183,87 @@ vision_project/                          ← D:\Projects All\CSE428\
 
 ## Step 0 — Environment Setup
 
+**Status: ✅ Complete (verified on local Intel Arc B580, Dec 30 2026).**
+
 ### What
-Install Python dependencies so everything else can run.
+Create an isolated virtual environment and install Python dependencies so everything else can run.
 
 ### Files to create
-- `scripts/setup_env.sh` (or `setup_env.ps1` for Windows)
+- `scripts/setup_env.ps1` — Windows local setup (this machine)
+- `scripts/setup_env.sh` — Colab / Kaggle / Linux setup
 
-### What goes in it
-```bash
-# Create virtual environment
-python -m venv .venv
-source .venv/bin/activate  # or .venv\Scripts\activate on Windows
+### Hardware & compute matrix (three run targets)
 
-# Install project in editable mode
-pip install -e ".[dev]"
+| Where | GPU / backend | PyTorch install | `device` | AMP policy |
+|-------|---------------|-----------------|----------|------------|
+| **Local (Windows 11)** | **Intel Arc B580 (Battlemage, 12 GB)**, native **XPU** backend, no CUDA | Python 3.13 `.venv` + `torch`/`torchvision` XPU wheels from `https://download.pytorch.org/whl/xpu` | `"xpu"` (`device_index: 0`) | `bfloat16` autocast, **no GradScaler** |
+| **Colab** | NVIDIA T4 / L4 / A100 (CUDA) | CUDA torch is preinstalled — **do not reinstall** | `"cuda"` | `float16` autocast + `GradScaler` |
+| **Kaggle** | NVIDIA T4 / P100 (CUDA) | CUDA torch is preinstalled — **do not reinstall** | `"cuda"` | `float16` autocast + `GradScaler` |
+| Any CPU-only machine | — | CPU wheel | `"cpu"` | AMP disabled |
+
+### Intel Arc B580 — why this works (checked against PyTorch 2.16 docs, Dec 2026)
+
+- PyTorch's **Intel GPU (XPU)** backend has been official since PyTorch 2.5 for Intel client GPUs on **both Linux and Windows**.
+- **Intel Arc B-Series (Battlemage)** is on the validated-hardware list; supported OS is **Windows 11**.
+- Only the **Intel GPU driver** is needed — runtime libraries ship inside the XPU wheels.
+- XPU wheels are available for **Python 3.13 on Windows** (`torch 2.16.0+xpu` and matching `torchvision` on the XPU index).
+- Training + inference, eager mode and `torch.compile` (Windows from PyTorch 2.7), FP32/FP16/BF16 and AMP are supported.
+- We use **`bfloat16` autocast without GradScaler** on XPU (BF16 does not need loss scaling; avoids GradScaler FP64 requirements).
+- Local `batch_size: 8` is a conservative default for 12 GB VRAM at 256×256; the standard `16` stays the default for Colab/Kaggle.
+
+### The same code must run on all three — device-agnostic rules
+
+1. **No `.cuda()` calls anywhere** — always `x = x.to(device)` and branch on `device.type` (`"xpu"`, `"cuda"`, `"cpu"`).
+2. `env.py` gets two helpers (Step 1):
+   - `resolve_device(name, index=0)` → `torch.device`; `"auto"` picks CUDA → XPU → CPU; an explicit `"xpu"` raises a clear message if `torch.xpu.is_available()` is false (driver problem).
+   - `autocast_settings(device, amp, amp_dtype)` → returns `(enabled, dtype, use_scaler)` using the table above.
+3. Trainer/engine:
+   - `with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):` around forward + loss.
+   - `GradScaler(device.type)` only when `use_scaler` is true (CUDA).
+   - `pin_memory=(device.type == "cuda")`; `torch.xpu.synchronize()` when timing benchmarks on XPU.
+   - `torch.load(..., map_location=device)` on every resume.
+4. Windows DataLoader: start with `num_workers: 2` (`env_local.yaml`); drop to `0` if multiprocessing acts up.
+5. Start with **eager mode** on all devices. `torch.compile` stays optional (works on XPU Windows ≥ 2.7), not required for correctness.
+6. Checkpoints and metric code are **device-independent**: move tensors to CPU/NumPy before metrics.
+
+### Windows 11 + Arc B580 setup (local)
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/xpu   # XPU wheels — required locally
+python -m pip install -e ".[dev]"                                                         # editable project + dev tools
 ```
+Or the script: `powershell -ExecutionPolicy Bypass -File .\scripts\setup_env.ps1`.
+**Do not** run plain `pip install torch` on this machine — that gets the default wheel without Intel GPU support (and would overwrite the XPU build). If it happens, reinstall the XPU wheels.
+
+### Colab / Kaggle setup
+Torch is preinstalled there as CUDA — **do not reinstall it**.
+```bash
+git clone https://github.com/TamateNeko/CSE428-Bird-Segmentation-Classification.git
+cd CSE428-Bird-Segmentation-Classification
+bash scripts/setup_env.sh          # verifies accelerator + pip install -e ".[dev]"
+```
+
+### What the setup scripts will do
+1. Verify the Python version is supported.
+2. Local PowerShell script: create `.venv` with Python 3.13 if missing, then install **XPU torch/torchvision** first, then `pip install -e ".[dev]"`.
+3. Cloud Bash script: keep the preinstalled CUDA torch, install `-e ".[dev]"`, warn if no accelerator is visible.
+4. Print `torch.__version__`, `torchvision.__version__`, `torch.xpu.is_available()` / `torch.cuda.is_available()`, device name, and a `birdseg` import check.
 
 ### Why
 - `pip install -e .` makes `birdseg` importable from anywhere (`from birdseg.data.dataset import ...`)
 - `[dev]` adds pytest and ruff for testing/linting
+- A `.venv` keeps project packages isolated and is already gitignored
 
 ### How to verify
-```bash
-python -c "import torch; print(torch.__version__); print('CUDA:', torch.cuda.is_available())"
-python -c "import birdseg; print('Package OK')"
+```powershell
+.\.venv\Scripts\python.exe -c "import torch, torchvision; print(torch.__version__, torchvision.__version__); print('CUDA:', torch.cuda.is_available(), 'XPU:', torch.xpu.is_available()); print(torch.xpu.get_device_name(0)); print(torch.xpu.get_device_properties(0))"
+.\.venv\Scripts\python.exe -c "import torch; x=torch.randn(1024,1024,device='xpu'); y=x@x; torch.xpu.synchronize(); print('xpu matmul OK', float(y.mean()))"
+.\.venv\Scripts\python.exe -c "import birdseg; print('Package OK', birdseg.__file__)"
+.\.venv\Scripts\python.exe -m pytest --version
 ```
+Expected locally: torch 2.16.x+xpu imports, **`CUDA: False`, `XPU: True`**, device name contains `Arc(TM) B580`, package resolves to `src\birdseg\__init__.py`. If `XPU: False`, update the Intel Arc driver first; otherwise XPU training won't start.
 
 ### Dependencies explained
 
@@ -178,7 +277,7 @@ python -c "import birdseg; print('Package OK')"
 | `tqdm` | Progress bars during training |
 | `scikit-learn` | Precision/recall/F1, confusion matrix, top-k accuracy |
 | `albumentations` | Image augmentation library (alternative to manual transforms) |
-| `opencv-python` | Required by albumentations |
+| `opencv-python-headless` | Required by albumentations; headless avoids GUI library conflicts on servers |
 | `pyyaml` | Loading our YAML config files |
 
 ---
@@ -195,8 +294,9 @@ Two files that let the rest of the code know *where things are* and *what settin
 
 **What it does:**
 1. Checks for environment variables or known paths to decide: am I on local / Colab / Kaggle?
-2. Loads the matching `env_*.yaml` file
+2. Loads the matching `env_*.yaml` file (paths, **device**, optional `overrides` for this machine)
 3. Returns a dictionary of resolved absolute paths
+4. Resolves the compute device and mixed-precision policy for **XPU (local Arc B580)**, **CUDA (Colab/Kaggle)**, or CPU
 
 **Key logic:**
 ```python
@@ -208,24 +308,36 @@ def detect_environment() -> str:
 def resolve_paths(env_name: str) -> dict:
     # Load configs/env_{env_name}.yaml
     # Return {"data_root": ..., "outputs_dir": ..., "checkpoints_dir": ...}
+
+def resolve_device(name: str = "auto", index: int = 0) -> torch.device:
+    # "auto": cuda → xpu → cpu; explicit "xpu" must be available and is checked:
+    #   torch.xpu.is_available()  -> else raise "Intel GPU driver not found / XPU torch not installed"
+    # returns torch.device("xpu", index) / torch.device("cuda", index) / torch.device("cpu")
+
+def autocast_settings(device, amp: bool, amp_dtype: str = "auto"):
+    # xpu  -> (True, torch.bfloat16, use_scaler=False)
+    # cuda -> (True, torch.float16,  use_scaler=True)
+    # cpu  -> (False, None, False)
+    # explicit amp_dtype overrides "auto"; autograd remains fp32-safe
 ```
 
-**Why separate from config.py?** Paths change per machine; hyperparameters don't. Keeping them separate means you can share `base.yaml` across environments without editing it.
+**Why separate from config.py?** Paths and the accelerator change per machine; hyperparameters don't. `env_local.yaml` sets `device: "xpu"`, `device_index: 0` and local `overrides.training` (`batch_size: 8`, `num_workers: 2`, `amp_dtype: "bfloat16"`); Colab/Kaggle keep `device: "cuda"`. `config.py` deep-merges `overrides` on top of `base.yaml` after loading `base.yaml`.
 
 #### `src/birdseg/config.py`
 **Purpose:** Load `configs/base.yaml` + optional CLI overrides into a typed Python dataclass.
 
 **What it does:**
 1. Reads `configs/base.yaml`
-2. Merges any CLI overrides (e.g., `--learning_rate 0.0005`)
-3. Returns a `Config` dataclass with nested sections: `config.dataset`, `config.model`, `config.training`, etc.
+2. Deep-merges the chosen `env_*.yaml` `overrides` section (e.g. local batch size 8)
+3. Applies any CLI overrides (e.g., `--learning_rate 0.0005`)
+4. Returns a `Config` dataclass with nested sections: `config.dataset`, `config.model`, `config.training`, etc. plus `config.device`.
 
 **Why dataclasses?** Type hints + dot access (`config.training.batch_size`) instead of string keys (`config['training']['batch_size']`). Catches typos at write time.
 
 ### How to verify
 ```python
 from birdseg.config import load_config
-from birdseg.env import resolve_paths
+from birdseg.env import resolve_paths, resolve_device, autocast_settings
 
 cfg = load_config("configs/base.yaml")
 print(cfg.training.batch_size)       # 16
@@ -233,6 +345,8 @@ print(cfg.model.features)            # [64, 128, 256, 512]
 
 paths = resolve_paths("local")
 print(paths["data_root"])            # ./data/raw/CUB_200_2011
+dev = resolve_device("xpu", 0)
+print(dev, autocast_settings(dev, True, "auto"))  # xpu:0 (True, torch.bfloat16, False)
 ```
 
 ---
@@ -253,7 +367,9 @@ A PyTorch `Dataset` class that loads CUB images, their segmentation masks, and c
 3. Read `train_test_split.txt` → know which images are train (1) vs test (0)
 4. Read `bounding_boxes.txt` → bounding box per image (useful later)
 5. Filter to the requested split (`train`, `val`, or `test`)
-   - The CUB dataset gives us train/test. We further split train into train/val (85%/15%)
+   - The CUB dataset gives us official train/test. **Test is never used for training or model selection.**
+   - From the official train set only, build a **stratified 85% / 15%** train/val split (every class represented in both, fixed seed 42).
+   - Split is written once to `data/interim/splits.csv` (columns: `image_id`, `path`, `class_id`, `class_name`, `split`) and reused by both models so the comparison is fair.
 
 **`__getitem__(idx)`:**
 1. Look up the image path → load with PIL → convert to RGB
@@ -270,7 +386,7 @@ A PyTorch `Dataset` class that loads CUB images, their segmentation masks, and c
 - `get_random_samples(n=9)` → list of n random samples (for visualization)
 
 ### Also create: `get_dataloaders(config)` function
-Returns three `DataLoader` objects: `train_loader`, `val_loader`, `test_loader` with proper batching, shuffling (train only), and num_workers.
+Returns three `DataLoader` objects: `train_loader`, `val_loader`, `test_loader` with proper batching, shuffling (train only), augmentation on train only, and num_workers.
 
 ### How to verify
 ```python
@@ -281,7 +397,7 @@ print(sample['image'].shape)    # torch.Size([3, 256, 256])
 print(sample['mask'].shape)     # torch.Size([1, 256, 256])
 print(sample['mask'].unique())  # tensor([0., 1.])  ← binary!
 print(sample['class_name'])     # e.g. "Black_footed_Albatross"
-print(len(ds))                  # ~5000+
+print(len(ds))                  # ~5000 (official train 5,994 split 85/15)
 ```
 
 ---
@@ -364,6 +480,8 @@ Only normalization (ImageNet mean/std). No random augmentation.
 **`get_transforms(config, split)` factory:**
 Returns the right transform pipeline based on split name.
 
+**Augmentation factor:** `augmentation.factor: 3` in `base.yaml` means each training image is used 3 times per epoch with a fresh random augmentation each time (the dataset repeats its train indices; validation/test are untouched). Factor is configurable and will be reported in the results.
+
 ### How to verify
 ```python
 from birdseg.data.transforms import get_transforms
@@ -423,9 +541,9 @@ Input (3×256×256)
             │
         Dec1: Cat(skip1, up) → DoubleConv(128→64)
             │
-        Conv1×1(64→1) + Sigmoid
+        Conv1×1(64→1) → raw segmentation logits
             │
-        Output mask (1×256×256)
+        Output logits (1×256×256); sigmoid is applied only for inference/metrics
 ```
 
 ### Building blocks explained
@@ -459,7 +577,8 @@ model = UNet(in_channels=3, out_channels=1, features=[64,128,256,512])
 x = torch.randn(2, 3, 256, 256)
 out = model(x)
 print(out.shape)          # torch.Size([2, 1, 256, 256])
-print(out.min(), out.max())  # Between 0 and 1 (sigmoid)
+print(out.min(), out.max())  # raw logits (can be any real number)
+# For a probability mask: torch.sigmoid(out)
 
 feats = model.get_encoder_features(x)
 print(feats.shape)        # torch.Size([2, 1024])
@@ -494,15 +613,17 @@ def build_model(config) -> nn.Module:
 ```
 
 **`UNetWithClassifier`:**
-Wraps `UNet` + `ClassifierHead`. Its `forward(x)` returns `(seg_mask, class_logits)`.
+Wraps `UNet` + `ClassifierHead`. Its `forward(x)` returns `(seg_logits, class_logits)` — **raw logits**, no sigmoid inside the model.
 
 ```python
 def forward(self, x):
-    seg_mask = self.unet(x)                        # (B,1,H,W)
+    seg_logits = self.unet(x)                      # (B,1,H,W) raw logits
     bottleneck_feats = self.unet.get_encoder_features(x)  # (B,1024)
     class_logits = self.classifier_head(bottleneck_feats) # (B,200)
-    return seg_mask, class_logits
+    return seg_logits, class_logits
 ```
+
+**Why raw logits?** `BCEWithLogitsLoss` fuses sigmoid + BCE numerically safely, and PyTorch autocast (XPU bfloat16 / CUDA float16) forbids `BCELoss` after an explicit sigmoid. Metrics/inference apply `torch.sigmoid(seg_logits)` themselves.
 
 ### Why joint training?
 - The encoder learns features useful for BOTH tasks
@@ -541,14 +662,15 @@ Range: 0 (perfect overlap) to 1 (no overlap). Better than BCE alone for imbalanc
 
 **`BCEDiceLoss`:**
 ```
-Loss = 0.5 × BCE(pred, target) + 0.5 × DiceLoss(pred, target)
+probs = sigmoid(seg_logits)
+Loss  = 0.5 × BCEWithLogitsLoss(seg_logits, target) + 0.5 × DiceLoss(probs, target)
 ```
-BCE handles per-pixel calibration; Dice handles region overlap. Together they work better than either alone.
+BCE handles per-pixel calibration; Dice handles region overlap. Together they work better than either alone. Using **logits + BCEWithLogitsLoss** is required for AMP-safe training on XPU/CUDA.
 
 **`JointLoss`:**
 ```
-Total = seg_weight × BCEDiceLoss(pred_mask, true_mask)
-      + cls_weight × CrossEntropyLoss(pred_logits, true_labels)
+Total = seg_weight × BCEDiceLoss(seg_logits, true_mask)
+      + cls_weight × CrossEntropyLoss(class_logits, true_labels)
 ```
 Default weights: `seg_weight=1.0`, `cls_weight=0.5`. Returns a dict `{"total", "seg", "cls"}` so we can log each component separately.
 
@@ -556,7 +678,7 @@ Default weights: `seg_weight=1.0`, `cls_weight=0.5`. Returns a dict `{"total", "
 ```python
 from birdseg.engine.losses import JointLoss
 loss_fn = JointLoss(seg_weight=1.0, cls_weight=0.5)
-result = loss_fn(pred_mask, true_mask, pred_logits, true_labels)
+result = loss_fn(seg_logits, true_mask, class_logits, true_labels)
 print(result['total'].item())  # Single scalar for .backward()
 print(result['seg'].item())    # Segmentation component
 print(result['cls'].item())    # Classification component
@@ -579,7 +701,7 @@ for epoch in range(num_epochs):
     ┌─── TRAIN PHASE ───┐
     │ model.train()      │
     │ for batch in train_loader:
-    │   1. Move image, mask, label to GPU
+    │   1. Move image, mask, label to device (xpu / cuda / cpu)
     │   2. Forward: seg_pred, cls_pred = model(image)
     │   3. Compute loss = JointLoss(seg_pred, mask, cls_pred, label)
     │   4. loss.backward()
@@ -612,7 +734,11 @@ for epoch in range(num_epochs):
 
 **Checkpointing:** Saves `best_model.pth` (lowest val loss) and `latest_model.pth` (most recent). Each checkpoint contains model weights, optimizer state, epoch number, and training history.
 
-**Mixed precision (AMP):** Uses float16 for forward/backward passes where safe, float32 for master weights. ~2× speedup on modern GPUs with negligible accuracy loss.
+**Mixed precision (AMP) — device-aware:** wrap forward + loss in `torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp)`. Master weights stay fp32.
+- **Local Intel Arc B580 (XPU):** `bfloat16` autocast, **no GradScaler**.
+- **Colab/Kaggle (CUDA):** `float16` autocast + `GradScaler("cuda")`; unscale before clip/step.
+- **CPU:** AMP disabled.
+Settings come from `autocast_settings()` (Step 1). Also: `pin_memory` only for CUDA; seed CUDA/XPU appropriately (`torch.manual_seed` seeds all; add `torch.cuda.manual_seed_all` / `torch.xpu.manual_seed_all` if available); `torch.load(..., map_location=device)`; call `torch.xpu.synchronize()` before reading timers on XPU.
 
 ### How to verify
 Run for 1–2 epochs on a small subset:
@@ -636,7 +762,7 @@ Compute all required metrics and generate the confusion matrix.
 
 **`SegmentationMetrics`:**
 Tracks across batches:
-- **mIoU (mean Intersection over Union):** `|pred ∩ true| / |pred ∪ true|` averaged over all samples. The primary segmentation metric required by the guidelines.
+- **mIoU (mean Intersection over Union):** for each test image, compute `probs = sigmoid(seg_logits)`, threshold `probs > 0.5`, then `IoU = |pred ∩ true| / |pred ∪ true|`; mIoU is the mean over all test images. Primary segmentation metric required by the guidelines. (An empty ground-truth mask is counted as 1.0 only if the prediction is also empty; edge cases documented in code/tests.)
 - **Mean Dice:** Alternative overlap metric.
 
 **`ClassificationMetrics`:**
@@ -744,6 +870,8 @@ This helps the model focus on the bird and ignore background clutter in the skip
 ### `AttentionUNetWithClassifier`
 Same pattern as `UNetWithClassifier` — wraps `AttentionUNet` + `ClassifierHead`.
 
+**Rule from the guidelines:** keep the *previous* classifier head (same architecture/size) attached to the encoder output and train segmentation + classification jointly again. For a fair comparison we retrain with identical data splits, augmentation and loss weights; all reported metrics come from this second joint run.
+
 ### How to verify
 ```python
 from birdseg.models.attention_unet import AttentionUNet
@@ -766,7 +894,9 @@ print(f"Attn U-Net: {sum(p.numel() for p in model.parameters()):,} params")
 Functions to produce the exact visual formats required by the guidelines.
 
 ### File to create
-`src/birdseg/engine/visualize.py` (or put in a `utils/` module)
+`src/birdseg/engine/visualize.py`
+
+Inference first computes `probs = torch.sigmoid(seg_logits)`; overlay uses `probs > 0.5`.
 
 ### Two key visualization functions
 
@@ -800,7 +930,7 @@ This creates a red-tinted overlay on the bird region.
 Generate all required plots and metric tables for the presentation.
 
 ### Where
-Can be a notebook section or a standalone script. Figures go to `outputs/exports/`.
+`notebooks/04_results.ipynb` (trained-model curves, metric tables, demo figures). Figures go to `outputs/exports/` or per-run `outputs/runs/<run>/figures/`.
 
 ### Required outputs
 
@@ -843,7 +973,7 @@ Minimal tests to catch bugs early.
 
 #### `tests/test_models.py`
 - Test that UNet output shape matches input spatial dims
-- Test that output values are in [0, 1] (sigmoid)
+- Test that output is raw logits with the right shape; `torch.sigmoid(out)` is in [0, 1]
 - Test that `get_encoder_features` returns correct shape
 - Test that `UNetWithClassifier` returns both seg mask and logits
 - Same tests for AttentionUNet
@@ -930,7 +1060,13 @@ Training one model to do two tasks simultaneously. The shared encoder learns fea
 A small neural network that produces a spatial map (same size as the feature map) with values between 0 and 1. It acts as a soft mask, telling the decoder "focus here, ignore there." Applied to skip connections so the decoder gets filtered, relevant features from the encoder.
 
 ### What is mixed precision training?
-Using 16-bit floats (float16) instead of 32-bit (float32) for most computations. Modern GPUs have special hardware for float16 that's ~2× faster. We keep a float32 copy of the weights for numerical stability.
+Using lower-precision floats for most computations while keeping fp32 master weights. Two formats: **float16** (needs loss scaling via GradScaler) and **bfloat16** (same exponent range as fp32, no loss scaling). Local Intel Arc B580 (XPU) uses bfloat16 autocast; Colab/Kaggle CUDA uses float16 + GradScaler.
+
+### What are XPU, CUDA and MPS? (device backends)
+- **XPU** — PyTorch's backend for Intel GPUs (Arc B580 locally). Device string `"xpu"`; check with `torch.xpu.is_available()`.
+- **CUDA** — NVIDIA GPU backend on Colab/Kaggle. Device string `"cuda"`.
+- **MPS** — Apple Silicon (not used here).
+Our code moves tensors with `.to(device)` and chooses AMP from `device.type`, so the same training code runs on all targets.
 
 ### What is early stopping?
 Monitoring validation loss during training. If it stops improving for N epochs, we stop training and use the best checkpoint. This prevents overfitting (memorizing training data instead of learning general patterns).
