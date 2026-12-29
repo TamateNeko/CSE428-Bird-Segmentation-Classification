@@ -4,7 +4,7 @@
 
 ---
 
-## Status Snapshot (after Step 1)
+## Status Snapshot (after Step 2)
 
 | Item | State |
 |------|-------|
@@ -15,10 +15,12 @@
 | Local git repo + GitHub remote | ✅ Already initialized/pushed by owner (initial skeleton commit `c57bd8a`) |
 | **Step 0 — environment setup** | ✅ **Verified**: Python 3.13.14 `.venv`, **torch 2.16.0+xpu**, **torchvision 0.29.2+xpu**, `torch.xpu.is_available() == True`, **Intel(R) Arc(TM) B580 Graphics** (11,875 MB), XPU matmul + **bf16 autocast forward/backward/step** passed |
 | **Step 1 — config & environment detection** | ✅ **Verified**: `src/birdseg/env.py` + `src/birdseg/config.py` implemented; local auto-load = xpu/batch 8/bf16, colab+kaggle = cuda/batch 16, dotted+nested overrides work, devices resolve `xpu:0`, AMP returns bf16/no-scaler on XPU and fp16/scaler on CUDA |
-| Steps 2–14 (dataset, models, training, notebooks) | ⬜ Not started |
+| **CUB-200-2011 dataset (local)** | ✅ Downloaded & extracted: **11,788 images + 11,788 masks**, 200 classes; split manifest `data/interim/splits.csv` built |
+| **Step 2 — dataset + mask processing** | ✅ **Verified** on synthetic mini-CUB (**7 pytest tests pass**) and real data: train **5,194** / val **800** / test **5,794**; masks binary at threshold ≥128; real DataLoader batch `(8,3,256,256)` + `(8,1,256,256)` works with 2 workers on Windows |
+| Steps 3–14 (EDA, transforms, models, training, notebooks) | ⬜ Not started |
 | Bonus A / B / C | ⬜ Not started (optional) |
 
-> **Steps 0–1 are complete.** Setup scripts + `.venv` exist and were verified; `birdseg.env` and `birdseg.config` are implemented and pass their checks (`ruff check` clean). No dataset/model/training code exists yet. Next action: **Step 2**.
+> **Steps 0–2 are complete.** Local XPU `.venv` verified; `birdseg.env`, `birdseg.config`, `birdseg.data.manifest`, `birdseg.data.dataset` implemented; real CUB data downloaded and split manifest generated. No transforms/model/training code exists yet. Next action: **Step 3 (EDA notebook)**.
 
 ---
 
@@ -139,7 +141,8 @@ vision_project/                          ← D:\Projects All\CSE428\
 │       ├── config.py             ← Step 1
 │       ├── data/
 │       │   ├── __init__.py       ✅ DONE (package marker)
-│       │   ├── dataset.py        ← Step 2
+│       │   ├── manifest.py       ✅ DONE — Step 2 (metadata + stratified split manifest)
+│       │   ├── dataset.py        ✅ DONE — Step 2 (CUBDataset + get_dataloaders)
 │       │   └── transforms.py     ← Step 4
 │       ├── models/
 │       │   ├── __init__.py       ✅ DONE (package marker)
@@ -165,7 +168,8 @@ vision_project/                          ← D:\Projects All\CSE428\
 │   └── sync_artifacts.sh         ← (optional, for cloud)
 │
 ├── tests/
-│   ├── test_dataset.py           ← Step 14
+│   ├── conftest.py               ✅ DONE — Step 2 (synthetic mini-CUB fixture)
+│   ├── test_dataset.py           ✅ DONE — Step 2 (7 dataset/manifest tests)
 │   ├── test_models.py            ← Step 14
 │   └── test_losses.py            ← Step 14
 │
@@ -370,52 +374,103 @@ Run from the repo root with `.venv\Scripts\python.exe`, or run `ruff check src/b
 
 ## Step 2 — Dataset Loading & Mask Processing
 
+**Status: ✅ Complete.** Created `src/birdseg/data/manifest.py`, `src/birdseg/data/dataset.py`, `tests/conftest.py`, `tests/test_dataset.py`. 7 tests pass on a synthetic mini-CUB fixture.
+
 ### What
 A PyTorch `Dataset` class that loads CUB images, their segmentation masks, and class labels.
 
-### File to create
-`src/birdseg/data/dataset.py`
+### Files & roles
 
-### What it does — line by line explanation
+| File | Role |
+|---|---|
+| `src/birdseg/data/manifest.py` | Read CUB metadata, validate files, build/validate/load the stratified split CSV |
+| `src/birdseg/data/dataset.py` | `CUBDataset` + `get_dataloaders(config, ...)` |
+| `tests/conftest.py` | Synthetic 4-class × 10-image mini-CUB fixture (masks contain 127 / 128 / 255 to test the boundary) |
+| `tests/test_dataset.py` | 7 tests: metadata, splits, corruption rejection, shapes/threshold, helpers, transforms, DataLoader batches |
 
-**`__init__`:**
-1. Read `classes.txt` → build `{0: "Black_footed_Albatross", 1: "Laysan_Albatross", ...}` mapping
-2. Read `images.txt` → get `{image_id: "001.Black_footed_Albatross/image_0001.jpg"}` mapping
-3. Read `train_test_split.txt` → know which images are train (1) vs test (0)
-4. Read `bounding_boxes.txt` → bounding box per image (useful later)
-5. Filter to the requested split (`train`, `val`, or `test`)
-   - The CUB dataset gives us official train/test. **Test is never used for training or model selection.**
-   - From the official train set only, build a **stratified 85% / 15%** train/val split (every class represented in both, fixed seed 42).
-   - Split is written once to `data/interim/splits.csv` (columns: `image_id`, `path`, `class_id`, `class_name`, `split`) and reused by both models so the comparison is fair.
+### `manifest.py` — loading metadata and building splits
 
-**`__getitem__(idx)`:**
-1. Look up the image path → load with PIL → convert to RGB
-2. Look up the mask path → load with PIL → convert to grayscale (L mode)
-3. Resize both to `config.dataset.image_size` (256×256)
-   - Image: bilinear interpolation (smooth)
-   - Mask: nearest-neighbor (preserves sharp edges, no blending)
-4. **Threshold the mask:** `mask = (mask >= 128).astype(float32)` — this converts the multi-level certainty mask into a clean binary mask
-5. Convert to PyTorch tensors: image → `(3, H, W)`, mask → `(1, H, W)`
-6. Return a dict: `{"image": tensor, "mask": tensor, "label": int, "class_name": str}`
+**`load_cub_metadata(root, validate_files=True)`** reads five official files:
+`classes.txt`, `images.txt`, `image_class_labels.txt`, `train_test_split.txt`, `bounding_boxes.txt`.
+It converts all ids to **0-based**, strips the numeric prefix from class names
+(`"001.Black_footed_Albatross"` → `"Black_footed_Albatross"`), joins everything into one
+DataFrame (`image_id, path, class_id, class_name, is_train, bbox_x, bbox_y, bbox_w, bbox_h`),
+and checks: unique/contiguous ids, contiguous classes, folder-prefix ↔ label agreement,
+positive boxes, no missing values; optionally verifies all image + mask files exist.
 
-**Helper methods:**
-- `get_class_distribution()` → pandas Series of counts per class (for EDA)
-- `get_random_samples(n=9)` → list of n random samples (for visualization)
+**`build_split_manifest(root, manifest_path=None, val_split=0.15, seed=42)`**
+1. official test images (`is_train == 0`) → always `test` (never used for training or model selection)
+2. for each class, shuffle only its **official-train** indices with `numpy.random.default_rng(seed)`
+3. `n_val = max(1, round(n * val_split))` (capped at n−1) → every class has at least one train & one val image
+4. writes **`data/interim/splits.csv`** atomically (columns `image_id, path, class_id, class_name, split`)
+5. `validate_manifest` checks ids, labels, allowed split values, official-test isolation and per-class stratification
+6. `ensure_split_manifest` reuses + validates an existing manifest, or builds it once if missing
 
-### Also create: `get_dataloaders(config)` function
-Returns three `DataLoader` objects: `train_loader`, `val_loader`, `test_loader` with proper batching, shuffling (train only), augmentation on train only, and num_workers.
+The same manifest is reused by Base U-Net and Attention U-Net → fair comparison, no leakage.
+
+### `CUBDataset(root, split, image_size=(256,256), mask_threshold=128, transform=None, manifest_path=None, ...)`
+
+1. Resolves the root folder and loads/validates the split manifest (auto-builds if absent)
+2. Filters the metadata to `train` / `val` / `test`; builds `classes` dict `{0: "Class_0", ...}`, `num_classes`
+3. For a sample (`__getitem__`):
+   - load image with PIL → RGB; load mask → grayscale (`L`)
+   - resize both to `image_size`:
+     - image: **bilinear**
+     - mask: **nearest-neighbour** (no new intermediate values)
+   - threshold mask: **`mask_np = (mask_uint8 >= mask_threshold).astype(float32)`** (threshold 128 by default)
+   - optional `transform(image_np, mask_np)` hook (Step 4 will pass the augmentation/normalization pipeline here); the mask is re-binarized afterwards
+   - convert to tensors: `image` → `(3, H, W)` float32; `mask` → `(1, H, W)` float32 binary
+4. Returns a dict: `image`, `mask`, `label`, `class_name`, `image_id`, `image_path`, `mask_path`, `bbox` (x, y, w, h)
+
+**Helpers:** `get_class_distribution()` → pandas Series with all classes (counts, zeros included);
+`get_random_samples(n=9, seed=None)` → list of n dataset items.
+
+### `get_dataloaders(config, train_transform=None, val_transform=None, test_transform=None, manifest_path=None, pin_memory=None)`
+Returns `(train_loader, val_loader, test_loader)`. Uses `config.dataset.image_size/mask_threshold/val_split`,
+`config.training.batch_size/num_workers/seed`; shuffles train only; `drop_last` on train when it has a full batch
+(avoids BatchNorm on a 1-sample tail); `pin_memory` only for CUDA. Step 4 will supply transforms.
+
+### What we verified
+- synthetic 4-class × 10-image fixture: official split 32 train / 8 test; our val split = 1 per class (4 val), train 28
+- `pytest tests/test_dataset.py -q` → **7 passed**
+- mask values 127 → 0, 128 → 1, 255 → 1; masks contain only {0, 1}; images normalize to [0, 1]
+- moving an official test image into train is rejected; same seed reproduces identical manifest
+- image and mask transforms stay aligned; DataLoader batch shapes `(4,3,32,32)`, `(4,1,32,32)`, `(4,)`
 
 ### How to verify
-```python
-from birdseg.data.dataset import CUBDataset
-ds = CUBDataset(root="data/raw/CUB_200_2011", split="train")
-sample = ds[0]
-print(sample['image'].shape)    # torch.Size([3, 256, 256])
-print(sample['mask'].shape)     # torch.Size([1, 256, 256])
-print(sample['mask'].unique())  # tensor([0., 1.])  ← binary!
-print(sample['class_name'])     # e.g. "Black_footed_Albatross"
-print(len(ds))                  # ~5000 (official train 5,994 split 85/15)
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests\test_dataset.py -q
+.\.venv\Scripts\python.exe -m ruff check src/birdseg tests
 ```
+
+### Real dataset — downloaded & verified (Dec 30 2026)
+
+Location: **`data/raw/CUB_200_2011/`** (gitignored)
+
+| Item | Value |
+|---|---|
+| Images | 11,788 `.jpg` (`images/001.Black_footed_Albatross/...`) |
+| Segmentations | 11,788 `.png` (`segmentations/<same relative name>.png`) |
+| Metadata | `classes.txt`, `images.txt`, `image_class_labels.txt`, `train_test_split.txt`, `bounding_boxes.txt` (also official `attributes/`, `parts/`, `README`) |
+| Official split | 5,994 train / 5,794 test |
+| Our manifest | **5,194 train / 800 val / 5,794 test** → `data/interim/splits.csv` (11,788 rows) |
+| Per class | train 25–26, val exactly 4, test 11–30; all 200 classes present in train & val |
+
+> Note: `val_split=0.15` with integer per-class `max(1, round(n*0.15))` gives 4 val images per class (800 total = 13.3% of the 5,994 official train) — balanced validation, official test untouched.
+
+**How it was fetched**
+- Dataset page: https://www.vision.caltech.edu/datasets/cub_200_2011/ (points to CaltechDATA records `20098` images, `20097` segmentations — current record ids/links redirect to `65de6-vp158` and `w9d68-gec53`).
+- Official images archive (1,097.3 MiB): `https://data.caltech.edu/records/65de6-vp158/files/CUB_200_2011.tgz?download=1`; mirror used: `https://s3.amazonaws.com/fast-ai-imageclas/CUB_200_2011.tgz` — **MD5 `97eceeb196236b17998738112f37df78` matches the official record**.
+- Official segmentations archive (37.5 MiB): `https://data.caltech.edu/records/w9d68-gec53/files/segmentations.tgz?download=1` — **MD5 `4d47ba1228eae64f2fa547c47bc65255`**.
+- Direct full-stream GETs stalled on this connection, so the archives were fetched with parallel HTTP Range requests (64 MB chunks images / 5 MB segmentations), merged, and MD5-verified. Both archives remain in `data/raw/_downloads/` (gitignored).
+- Extraction: images archive → `data/raw` (creates `CUB_200_2011/` + `attributes.txt`); segmentations archive → `data/raw/CUB_200_2011/` (creates top-level `segmentations/`).
+- `data/interim/splits.csv` generated once with `seed=42, val_split=0.15` (994 KB); reused and validated on every dataset creation.
+
+**Real-data verification**
+- `load_cub_metadata` → 11,788 rows, 200 classes, 5,994 official train / 5,794 official test.
+- dataset lengths: train 5,194, val 800, test 5,794; first sample: image `(3,256,256)` float32 in [0.004, 0.992], mask `(1,256,256)` values `{0.0, 1.0}`, label 0, `Black_footed_Albatross`.
+- 50 real test samples checked: shapes + binary mask OK.
+- `get_dataloaders(local_config)` → lengths 649 / 100 / 725; first train batch: image `(8,3,256,256)`, mask `(8,1,256,256)`, label `(8,)`, pin_memory False; works with Windows `num_workers=2`.
 
 ---
 

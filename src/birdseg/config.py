@@ -221,8 +221,8 @@ def load_config(
         raise ValueError("dataset.image_size must be [height, width].")
     if not 0 <= int(dataset.mask_threshold) <= 255:
         raise ValueError("dataset.mask_threshold must be within 0..255.")
-    if not 0.0 <= float(dataset.val_split) < 1.0:
-        raise ValueError("dataset.val_split must be in [0, 1).")
+    if not 0.0 < float(dataset.val_split) < 1.0:
+        raise ValueError("dataset.val_split must be strictly between 0 and 1.")
 
     augmentation = _make_section(
         AugmentationConfig,
