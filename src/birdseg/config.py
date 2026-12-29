@@ -234,6 +234,23 @@ def load_config(
         raise ValueError("augmentation.random_scale_range must have two values.")
     if len(augmentation.normalize.mean) != 3 or len(augmentation.normalize.std) != 3:
         raise ValueError("augmentation.normalize mean/std must have 3 channels.")
+    if any(float(v) <= 0 for v in augmentation.normalize.std):
+        raise ValueError("augmentation.normalize.std values must be > 0.")
+    if int(augmentation.factor) < 1:
+        raise ValueError("augmentation.factor must be >= 1.")
+    scale_low, scale_high = augmentation.random_scale_range
+    if scale_low <= 0 or scale_low > scale_high:
+        raise ValueError(
+            "augmentation.random_scale_range must satisfy 0 < low <= high."
+        )
+    for name in (
+        "random_rotate_limit",
+        "random_brightness_limit",
+        "random_contrast_limit",
+        "gaussian_noise_sigma",
+    ):
+        if float(getattr(augmentation, name)) < 0:
+            raise ValueError(f"augmentation.{name} must be >= 0.")
 
     model = _make_section(ModelConfig, raw.get("model"))
     if not model.features:

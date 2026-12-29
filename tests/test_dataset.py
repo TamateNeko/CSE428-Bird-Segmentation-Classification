@@ -142,6 +142,7 @@ def test_get_dataloaders_batches(mini_cub, tmp_path):
     cfg.training.num_workers = 0
     cfg.training.seed = 42
     cfg.device = "cpu"
+    cfg.augmentation.factor = 1  # isolate batching from the Step 4 repeat factor
 
     train_loader, val_loader, test_loader = get_dataloaders(
         cfg, manifest_path=manifest_path, pin_memory=False

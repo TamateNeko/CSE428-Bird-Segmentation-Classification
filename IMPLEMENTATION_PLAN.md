@@ -4,7 +4,7 @@
 
 ---
 
-## Status Snapshot (after Step 3)
+## Status Snapshot (after Step 4)
 
 | Item | State |
 |------|-------|
@@ -18,10 +18,12 @@
 | **CUB-200-2011 dataset (local)** | ✅ Downloaded & extracted: **11,788 images + 11,788 masks**, 200 classes; split manifest `data/interim/splits.csv` built |
 | **Step 2 — dataset + mask processing** | ✅ **Verified** on synthetic mini-CUB (**7 pytest tests pass**) and real data: train **5,194** / val **800** / test **5,794**; masks binary at threshold ≥128; real DataLoader batch `(8,3,256,256)` + `(8,1,256,256)` works with 2 workers on Windows |
 | **Step 3 — EDA notebook** | ✅ **Executed end-to-end**: `notebooks/01_eda.ipynb` (14 cells, outputs embedded), `engine/visualize.py` EDA helpers, 4 figures in `outputs/exports/eda/`; 200-class distribution, required 3×3 red-overlay grid, raw-vs-binary mask proof, mask coverage over all 5,194 train masks |
-| Steps 4–14 (transforms, models, training, notebooks) | ⬜ Not started |
+| **Step 4 — augmentation / transforms** | ✅ **Verified**: `data/transforms.py` (Albumentations dual image+mask, ImageNet normalization) + `RepeatedDataset` factor 3 integrated into `get_dataloaders`; **15 pytest tests pass**; real data: train loader 15,582 samples → 1,947 batches, val 100, test 725; masks stay binary & aligned |
+| Steps 5–14 (models, training, notebooks) | ⬜ Not started |
+| **Step 15 — final ALL-IN-ONE notebook** (`notebooks/CSE428_Final_Project.ipynb`, upload to Colab/Kaggle → Run All) | ⬜ **Required final deliverable — not built yet** (assembled after Steps 4–14) |
 | Bonus A / B / C | ⬜ Not started (optional) |
 
-> **Steps 0–3 are complete.** Up to dataset exploration + mask visualization is implemented and verified. No transforms/model/training code exists yet. Next action: **Step 4 (augmentation / transforms)**.
+> **Steps 0–4 are complete.** Environment, config, dataset, EDA, and train-only augmentation are implemented and verified. No model/training code exists yet. Next action: **Step 5 (Base U-Net)**. The separate step notebooks are for development; the final deliverable for presentation/demo is the single self-contained Step 15 notebook that will include every section and result.
 
 ---
 
@@ -44,10 +46,11 @@
 15. [Step 12 — Visualization & Demo Inference](#step-12--visualization--demo-inference)
 16. [Step 13 — Reporting (Curves, Confusion Matrix, Metrics Table)](#step-13--reporting)
 17. [Step 14 — Tests](#step-14--tests)
-18. [Bonus A — Backbone Comparison (MobileNet / EfficientNet / DenseNet)](#bonus-a--backbone-comparison)
-19. [Bonus B — Hyperparameter Search](#bonus-b--hyperparameter-search)
-20. [Bonus C — EfficientDet Decoder](#bonus-c--efficientdet-decoder)
-21. [Appendix — Key Concepts Explained](#appendix--key-concepts-explained)
+18. [Step 15 — Final all-in-one notebook](#step-15--final-all-in-one-notebook)
+19. [Bonus A — Backbone Comparison (MobileNet / EfficientNet / DenseNet)](#bonus-a--backbone-comparison)
+20. [Bonus B — Hyperparameter Search](#bonus-b--hyperparameter-search)
+21. [Bonus C — EfficientDet Decoder](#bonus-c--efficientdet-decoder)
+22. [Appendix — Key Concepts Explained](#appendix--key-concepts-explained)
 
 ---
 
@@ -133,7 +136,8 @@ vision_project/                          ← D:\Projects All\CSE428\
 │   ├── 01_eda.ipynb              ✅ DONE — Step 3 (executed with outputs + figures)
 │   ├── 02_train_colab.ipynb      ← Step 10 (Colab launcher)
 │   ├── 03_train_kaggle.ipynb     ← Step 10 (Kaggle runner)
-│   └── 04_results.ipynb          ← Step 13 (curves, metrics table, demo)
+│   ├── 04_results.ipynb          ← Step 13 (curves, metrics table, demo)
+│   └── CSE428_Final_Project.ipynb ← Step 15 — ONE self-contained upload & Run All notebook
 │
 ├── src/
 │   └── birdseg/                  ← Our installable package
@@ -144,7 +148,7 @@ vision_project/                          ← D:\Projects All\CSE428\
 │       │   ├── __init__.py       ✅ DONE (package marker)
 │       │   ├── manifest.py       ✅ DONE — Step 2 (metadata + stratified split manifest)
 │       │   ├── dataset.py        ✅ DONE — Step 2 (CUBDataset + get_dataloaders)
-│       │   └── transforms.py     ← Step 4
+│       │   └── transforms.py     ✅ DONE — Step 4 (Albumentations train/eval pipelines)
 │       ├── models/
 │       │   ├── __init__.py       ✅ DONE (package marker)
 │       │   ├── unet.py           ← Step 5
@@ -171,6 +175,7 @@ vision_project/                          ← D:\Projects All\CSE428\
 ├── tests/
 │   ├── conftest.py               ✅ DONE — Step 2 (synthetic mini-CUB fixture)
 │   ├── test_dataset.py           ✅ DONE — Step 2 (7 dataset/manifest tests)
+│   ├── test_transforms.py        ✅ DONE — Step 4 (8 transform/augmentation tests)
 │   ├── test_models.py            ← Step 14
 │   └── test_losses.py            ← Step 14
 │
@@ -525,47 +530,72 @@ Notebook tools are in the `dev` extra (`pip install -e ".[dev]"`); the executed 
 
 ## Step 4 — Data Augmentation / Transforms
 
-### What
-Augmentation pipeline that transforms image AND mask together (so they stay aligned).
+**Status: ✅ Complete.** Created `src/birdseg/data/transforms.py`, extended `data/dataset.py` with `RepeatedDataset` + default transform wiring, added `tests/test_transforms.py`. Full test suite: **15 passed**; `ruff` clean.
 
-### File to create
-`src/birdseg/data/transforms.py`
+### What
+Train-only augmentation pipeline (Albumentations 2.0.8) that transforms image AND mask together so they stay aligned; deterministic ImageNet normalization for validation/test.
+
+### Files changed / created
+- `src/birdseg/data/transforms.py` — `TrainTransforms`, `EvalTransforms`, aliases `ValTransforms` / `TestTransforms`, `get_transforms(config, split, seed=None)`
+- `src/birdseg/data/dataset.py` — added `RepeatedDataset`; `get_dataloaders` now builds default transforms if none are passed and wraps the train dataset with the augmentation factor
+- `src/birdseg/config.py` — validates augmentation settings (factor ≥ 1, 0 < scale low ≤ high, non-negative limits, positive normalize std)
+- `tests/test_transforms.py` — 8 new tests
 
 ### Why this matters
 The guidelines say: *"The number of images per class is relatively low. So augment the images (only the train set) to improve model performance."*
 
 ### What it does
 
-**`TrainTransforms` class:**
-Applied to numpy arrays BEFORE tensor conversion (so image and mask transform together):
+**`TrainTransforms(config, seed=None)`** — applied to numpy arrays BEFORE tensor conversion (the dataset then converts to CHW tensors):
 
 | Transform | What it does | Why |
 |-----------|-------------|-----|
-| Horizontal flip | Mirror left↔right (50% chance) | Birds face both directions |
-| Random rotation | ±15° | Birds perch at angles |
-| Random brightness | ±20% | Lighting varies |
-| Random contrast | ±20% | Camera settings vary |
-| Gaussian noise | σ=0.01 | Prevents overfitting |
+| `A.HorizontalFlip(p=0.5)` | Mirror left↔right 50% chance (if `horizontal_flip: true`) | Birds face both directions |
+| `A.VerticalFlip(p=0.5)` | off by default (`vertical_flip: false`) | — |
+| `A.Affine(scale=(0.8,1.2), rotate=(-15,15), border_mode=cv2.BORDER_REFLECT_101, mask_interpolation=INTER_NEAREST, p=1.0)` | random scale + rotation | Birds perch at angles / varying sizes |
+| `A.RandomBrightnessContrast(brightness_limit=0.2, contrast_limit=0.2, p=0.8)` | random brightness/contrast | Lighting/camera varies |
+| numpy Gaussian noise σ=0.01 (on [0,1] pixels), image only | after Albumentations, before normalization | regularisation |
+| ImageNet normalization (mean `[0.485,0.456,0.406]`, std `[0.229,0.224,0.225]`) | image only | match pretrained backbone statistics |
 
 **Critical rule:** Every spatial transform (flip, rotate, scale) must be applied to BOTH the image and the mask with the SAME parameters. Color transforms (brightness, contrast, noise) only affect the image.
+Albumentations' dual call `compose(image=image, mask=mask)` does this; mask always uses nearest-neighbour interpolation so it stays binary `{0,1}`.
 
-**`ValTransforms` / `TestTransforms`:**
-Only normalization (ImageNet mean/std). No random augmentation.
+**`EvalTransforms`** (aliases `ValTransforms` / `TestTransforms`):
+Only ImageNet normalization; no random augmentation. Deterministic — same image gives exactly the same tensor every call.
 
-**`get_transforms(config, split)` factory:**
-Returns the right transform pipeline based on split name.
+**`get_transforms(config, split, seed=None)` factory:**
+Returns `TrainTransforms` for `"train"` (optional seed for reproducibility/tests) or `EvalTransforms` for `"val"`/`"test"`. Accepts the full `Config` or just its `AugmentationConfig`.
 
-**Augmentation factor:** `augmentation.factor: 3` in `base.yaml` means each training image is used 3 times per epoch with a fresh random augmentation each time (the dataset repeats its train indices; validation/test are untouched). Factor is configurable and will be reported in the results.
+**Augmentation factor — `RepeatedDataset` (`data/dataset.py`):**
+`augmentation.factor: 3` wraps the train dataset in `RepeatedDataset(base, factor=3)`: length becomes `5194 × 3 = 15,582`; index `i` maps to `base[i % 5194]`. With `shuffle=True` + the stochastic train transform, each image is seen 3× per epoch with a **fresh random augmentation** each time. Validation/test are **never** repeated or augmented.
+
+**`get_dataloaders(config, ...)` — now default-wired:**
+If no explicit transforms are passed, it builds `get_transforms(config, split)` per split; wraps train in `RepeatedDataset` with the config factor; val/test use deterministic `EvalTransforms`; train DataLoader shuffles. Local config: batch 8, 2 workers, factor 3.
 
 ### How to verify
 ```python
+from birdseg.config import load_config
 from birdseg.data.transforms import get_transforms
+
+cfg = load_config("configs/base.yaml")
 aug = get_transforms(cfg, split="train")
 img_aug, mask_aug = aug(original_img, original_mask)
-# Check shapes match, mask is still binary
-assert img_aug.shape == original_img.shape
-assert set(np.unique(mask_aug)).issubset({0.0, 1.0})
+assert img_aug.shape == original_img.shape          # same H,W,3 (normalized float32)
+assert set(np.unique(mask_aug)).issubset({0.0, 1.0})  # mask still binary
 ```
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests -q
+.\.venv\Scripts\python.exe -m ruff check src/birdseg tests
+```
+
+### Real-data verification results
+- train transform stack: `HorizontalFlip → Affine → RandomBrightnessContrast` + Gaussian noise (σ 0.01) + normalize
+- three augmentations of the same real training image gave different normalized tensors (ranges ~[-2.12, 2.64], finite)
+- validation transform is deterministic; val masks unchanged
+- `get_dataloaders(local_config)` → **train 1,947 batches**, val 100, test 725; train dataset length **15,582** (5,194 × 3), factor 3
+- train batch: image `(8,3,256,256)`, mask `(8,1,256,256)`, labels `(8,)`, mask values `{0.0,1.0}`, finite normalized image
+- 8 new tests cover: eval determinism, disabled augmentation, contract/randomness, flip alignment, geometric correlation, factory splits, `RepeatedDataset`, default loader wiring; total **15 passed**
 
 ---
 
@@ -1062,6 +1092,43 @@ Minimal tests to catch bugs early.
 ```bash
 pytest tests/ -v
 ```
+
+---
+
+## Step 15 — Final all-in-one notebook
+
+**Status: ⬜ Pending — required final deliverable.** Built after Steps 4–14 are complete and verified.
+
+### Goal
+Deliver **one notebook file, `notebooks/CSE428_Final_Project.ipynb`**, that you can upload to **Google Colab or Kaggle**, click **Run All**, and get the whole project shown in that notebook: setup → imports → data → EDA → augmentation → Base U-Net → results → Attention U-Net → results → comparison → demo → conclusion. It is the presentation/demo artifact; the modular `src/birdseg` package remains the development/test source of truth.
+
+### How it will be self-contained
+- **All code is inline in the notebook** (no `from birdseg...` imports required, so uploading only the `.ipynb` is enough).
+- **First cell = setup**: install missing packages (do NOT reinstall the preinstalled CUDA torch on Colab/Kaggle), detect GPU (`cuda`), seed, set constants.
+- **Dataset cell**: if `CUB_200_2011` is not present, download/extract it (same official/mirror URLs + MD5 checks from Step 2) or use a mounted Drive/Kaggle Input path; then build/load the split manifest.
+- Works on Colab/Kaggle CUDA and CPU fallback; no local Windows/XPU paths needed (the local XPU path stays in the modular package/tests).
+- Sections are executed top-to-bottom with outputs saved in the notebook so the submitted copy already displays every figure/metric.
+
+### Planned notebook sections
+1. **Setup & imports** — pip installs, GPU detection, seed, config
+2. **Dataset & manifest** — download check, split counts, class distribution (EDA bar chart)
+3. **EDA / mask processing** — 9 random indices → 3×3 red mask-overlay grid; raw grayscale mask vs binary at threshold 128; mask coverage statistics
+4. **Augmentation** — train-only synchronized image+mask transforms (factor 3), before/after visual examples
+5. **Base U-Net + classifier head** — model definition with explanation, JointLoss (BCEWithLogits + Dice + CrossEntropy), training loop, train/val loss curves
+6. **Base U-Net results** — test mIoU, top-1, top-5, macro precision/recall/F1, confusion matrix heatmap, prediction examples
+7. **Attention U-Net** — attention gate explanation + model, same data/split/config, train together again, loss curves + same metrics + confusion matrix
+8. **Comparison** — Base U-Net vs Attention U-Net metric table/chart
+9. **Demo** — pick/random image index → model → required 3-panel output: `Original class - "..." / Predicted class - "..." / IoU - XX%`, `Original image` | `Image + True mask overlay` | `Image + Predict mask overlay`
+10. **Conclusion & saved outputs** — summary, figures, optional bonus results
+
+### Practical compute notes
+- Training both joint models is heavy (two full runs). The notebook will support **checkpoint save/resume** (e.g. to Drive) and a `QUICK_DEMO`/epochs switch; the default final copy will have its executed outputs saved so all result cells display even without re-running hours of training.
+- The final tested notebook should have no errors in a fresh runtime (cell execution counts sequential, figures/metrics visible); then it becomes the file you upload for submission/demo.
+
+### Completion checks
+- Upload to Colab/Kaggle and Run All (or local nbclient execution) with no cell errors.
+- Every PDF requirement appears inside that one notebook: 3×3 grid, threshold proof, augmentation proof, Base U-Net + classifier joint training, Attention U-Net + same classifier joint training, loss curves, mIoU, top-1/top-5, macro P/R/F1, confusion heatmap, required demo format.
+- A top "How to run" markdown cell explains runtime setup and expected duration.
 
 ---
 

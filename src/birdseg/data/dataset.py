@@ -28,6 +28,7 @@ from .manifest import (
     ensure_split_manifest,
     load_cub_metadata,
 )
+from .transforms import get_transforms
 
 Transform = Callable[[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]
 VALID_SPLITS = ("train", "val", "test")
@@ -40,6 +41,40 @@ def _resolve_root(root: str | Path) -> Path:
         if candidate.is_dir():
             return candidate.resolve()
     return root_path
+
+
+class RepeatedDataset(Dataset):
+    """Repeat each base index ``factor`` times per epoch.
+
+    With ``shuffle=True`` in the DataLoader and a stochastic train transform,
+    every training image is seen ``factor`` times per epoch with a fresh random
+    augmentation each time. Validation/test are never wrapped in this class.
+    """
+
+    def __init__(self, dataset: Dataset, factor: int = 1):
+        factor = int(factor)
+        if factor < 1:
+            raise ValueError("RepeatedDataset factor must be >= 1.")
+        self.dataset = dataset
+        self.factor = factor
+
+    def __len__(self) -> int:
+        return len(self.dataset) * self.factor
+
+    def __getitem__(self, idx: int) -> dict:
+        length = len(self)
+        if idx < 0:
+            idx += length
+        if not 0 <= idx < length:
+            raise IndexError(f"index {idx} is out of range for {length} repeated samples")
+        return self.dataset[idx % len(self.dataset)]
+
+    def __getattr__(self, name: str):
+        # Only called when normal attribute lookup fails; delegate to base dataset
+        # (e.g. classes, df, get_class_distribution, get_random_samples).
+        if name == "dataset":
+            raise AttributeError(name)
+        return getattr(self.dataset, name)
 
 
 class CUBDataset(Dataset):
@@ -198,10 +233,21 @@ def get_dataloaders(
 ) -> tuple[DataLoader, DataLoader, DataLoader]:
     """Build train / val / test DataLoaders from the typed config.
 
-    Transforms are optional here; Step 4 supplies the augmentation/normalization
-    pipeline through these three arguments. ``pin_memory`` is only enabled for
-    CUDA (not needed / not always available on XPU and CPU).
+    If transforms are not supplied, they default to ``get_transforms(config, split)``:
+    train gets stochastic synchronized image+mask augmentations, val/test get only
+    ImageNet normalization. The train dataset is wrapped in ``RepeatedDataset``
+    with ``config.augmentation.factor`` so each train image appears ``factor`` times
+    per epoch (fresh random augmentation each time); val/test are untouched.
+    ``pin_memory`` is only enabled for CUDA (not needed / not always available on
+    XPU and CPU).
     """
+    if train_transform is None:
+        train_transform = get_transforms(config, "train")
+    if val_transform is None:
+        val_transform = get_transforms(config, "val")
+    if test_transform is None:
+        test_transform = get_transforms(config, "test")
+
     root = Path(config.paths.data_root)
     common = {
         "root": root,
@@ -212,7 +258,8 @@ def get_dataloaders(
         "split_seed": int(config.training.seed),
     }
 
-    train_dataset = CUBDataset(split="train", transform=train_transform, **common)
+    train_base = CUBDataset(split="train", transform=train_transform, **common)
+    train_dataset = RepeatedDataset(train_base, factor=int(config.augmentation.factor))
     val_dataset = CUBDataset(split="val", transform=val_transform, **common)
     test_dataset = CUBDataset(split="test", transform=test_transform, **common)
 
