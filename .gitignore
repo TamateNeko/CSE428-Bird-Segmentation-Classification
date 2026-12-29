@@ -1,0 +1,60 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Data (too large for git) - keep folder placeholders only
+data/*
+!data/raw/
+!data/interim/
+!data/processed/
+data/raw/*
+data/interim/*
+data/processed/*
+!data/raw/.gitkeep
+!data/interim/.gitkeep
+!data/processed/.gitkeep
+
+# Outputs (checkpoints, logs, runs) - keep folder placeholders only
+outputs/*
+!outputs/.gitkeep
+!outputs/runs/
+!outputs/checkpoints/
+!outputs/exports/
+outputs/runs/*
+outputs/checkpoints/*
+outputs/exports/*
+!outputs/runs/.gitkeep
+!outputs/checkpoints/.gitkeep
+!outputs/exports/.gitkeep
+
+checkpoints/
+*.pth
+*.pt
+*.ckpt
+wandb/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets
+.env

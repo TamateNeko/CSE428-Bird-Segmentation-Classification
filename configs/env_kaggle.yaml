@@ -1,0 +1,7 @@
+# Kaggle Notebooks paths
+environment: "kaggle"
+paths:
+  data_root: "/kaggle/input/cub-200-2011/CUB_200_2011"
+  outputs_dir: "/kaggle/working/outputs"
+  checkpoints_dir: "/kaggle/working/outputs/checkpoints"
+device: "cuda"

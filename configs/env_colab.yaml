@@ -1,0 +1,7 @@
+# Google Colab paths
+environment: "colab"
+paths:
+  data_root: "/content/drive/MyDrive/CSE428/data/raw/CUB_200_2011"
+  outputs_dir: "/content/drive/MyDrive/CSE428/outputs"
+  checkpoints_dir: "/content/drive/MyDrive/CSE428/outputs/checkpoints"
+device: "cuda"

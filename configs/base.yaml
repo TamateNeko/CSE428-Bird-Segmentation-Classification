@@ -1,0 +1,52 @@
+# ============================================================
+# CSE428 Fall 2026 - Base Configuration
+# Bird Segmentation & Classification on CUB-200-2011
+# ============================================================
+# This file holds all hyperparameters. Override per-environment
+# paths in env_local.yaml / env_colab.yaml / env_kaggle.yaml.
+
+dataset:
+  name: "CUB_200_2011"
+  num_classes: 200
+  image_size: [256, 256]        # [H, W] after resize
+  mask_threshold: 128           # uint8 -> binary at this value
+  val_split: 0.15               # fraction of train set held out for validation
+
+model:
+  backbone: "unet"              # unet | attention_unet | mobilenet_v2 | efficientnet_b0 | densenet121
+  in_channels: 3
+  seg_out_channels: 1           # binary segmentation
+  features: [64, 128, 256, 512] # encoder channel progression
+  classifier_dropout: 0.5
+  pretrained_backbone: true     # use ImageNet weights for bonus backbones
+
+augmentation:
+  enabled: true
+  horizontal_flip: true
+  vertical_flip: false
+  random_rotate_limit: 15       # degrees
+  random_brightness_limit: 0.2
+  random_contrast_limit: 0.2
+  random_scale_range: [0.8, 1.2]
+  gaussian_noise_sigma: 0.01
+  normalize:
+    mean: [0.485, 0.456, 0.406]  # ImageNet stats
+    std:  [0.229, 0.224, 0.225]
+
+training:
+  batch_size: 16
+  num_epochs: 50
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  optimizer: "adam"             # adam | adamw | sgd
+  scheduler: "cosine"           # cosine | step | plateau | none
+  seg_loss_weight: 1.0          # weight for segmentation loss in joint loss
+  cls_loss_weight: 0.5          # weight for classification loss in joint loss
+  grad_accum_steps: 1           # gradient accumulation steps
+  amp: true                     # mixed precision (fp16/bf16)
+  early_stopping_patience: 10
+  seed: 42
+  num_workers: 4
+
+output:
+  run_name: "default"           # subfolder under outputs/

@@ -1,0 +1,7 @@
+# Local machine paths (Windows / Linux desktop with GPU)
+environment: "local"
+paths:
+  data_root: "./data/raw/CUB_200_2011"
+  outputs_dir: "./outputs"
+  checkpoints_dir: "./outputs/checkpoints"
+device: "cuda"                  # cuda | cpu
