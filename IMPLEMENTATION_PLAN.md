@@ -4,7 +4,7 @@
 
 ---
 
-## Status Snapshot (after Step 2)
+## Status Snapshot (after Step 3)
 
 | Item | State |
 |------|-------|
@@ -17,10 +17,11 @@
 | **Step 1 — config & environment detection** | ✅ **Verified**: `src/birdseg/env.py` + `src/birdseg/config.py` implemented; local auto-load = xpu/batch 8/bf16, colab+kaggle = cuda/batch 16, dotted+nested overrides work, devices resolve `xpu:0`, AMP returns bf16/no-scaler on XPU and fp16/scaler on CUDA |
 | **CUB-200-2011 dataset (local)** | ✅ Downloaded & extracted: **11,788 images + 11,788 masks**, 200 classes; split manifest `data/interim/splits.csv` built |
 | **Step 2 — dataset + mask processing** | ✅ **Verified** on synthetic mini-CUB (**7 pytest tests pass**) and real data: train **5,194** / val **800** / test **5,794**; masks binary at threshold ≥128; real DataLoader batch `(8,3,256,256)` + `(8,1,256,256)` works with 2 workers on Windows |
-| Steps 3–14 (EDA, transforms, models, training, notebooks) | ⬜ Not started |
+| **Step 3 — EDA notebook** | ✅ **Executed end-to-end**: `notebooks/01_eda.ipynb` (14 cells, outputs embedded), `engine/visualize.py` EDA helpers, 4 figures in `outputs/exports/eda/`; 200-class distribution, required 3×3 red-overlay grid, raw-vs-binary mask proof, mask coverage over all 5,194 train masks |
+| Steps 4–14 (transforms, models, training, notebooks) | ⬜ Not started |
 | Bonus A / B / C | ⬜ Not started (optional) |
 
-> **Steps 0–2 are complete.** Local XPU `.venv` verified; `birdseg.env`, `birdseg.config`, `birdseg.data.manifest`, `birdseg.data.dataset` implemented; real CUB data downloaded and split manifest generated. No transforms/model/training code exists yet. Next action: **Step 3 (EDA notebook)**.
+> **Steps 0–3 are complete.** Up to dataset exploration + mask visualization is implemented and verified. No transforms/model/training code exists yet. Next action: **Step 4 (augmentation / transforms)**.
 
 ---
 
@@ -129,7 +130,7 @@ vision_project/                          ← D:\Projects All\CSE428\
 │   └── processed/                ← Resized/cached tensors (optional)
 │
 ├── notebooks/
-│   ├── 01_eda.ipynb              ← Step 3
+│   ├── 01_eda.ipynb              ✅ DONE — Step 3 (executed with outputs + figures)
 │   ├── 02_train_colab.ipynb      ← Step 10 (Colab launcher)
 │   ├── 03_train_kaggle.ipynb     ← Step 10 (Kaggle runner)
 │   └── 04_results.ipynb          ← Step 13 (curves, metrics table, demo)
@@ -156,7 +157,7 @@ vision_project/                          ← D:\Projects All\CSE428\
 │       │   ├── train.py          ← Step 8
 │       │   ├── evaluate.py       ← Step 9
 │       │   ├── metrics.py        ← Step 9
-│       │   └── visualize.py      ← Step 12
+│       │   └── visualize.py      ✅ DONE — Step 3 EDA helpers (Step 12 adds result helpers)
 │       └── cli/
 │           ├── __init__.py       ✅ DONE (package marker)
 │           ├── train.py          ← Step 10
@@ -476,47 +477,49 @@ Location: **`data/raw/CUB_200_2011/`** (gitignored)
 
 ## Step 3 — EDA Notebook
 
+**Status: ✅ Complete.** Created & executed `notebooks/01_eda.ipynb` (14 cells with embedded outputs) and EDA helpers in `src/birdseg/engine/visualize.py`. Added notebook tooling to dev dependencies: `nbformat>=5.10`, `nbclient>=0.10`, `ipykernel>=6.29`. Registered the `birdseg` kernelspec in `.venv` and executed the notebook end-to-end via nbclient — no cell errors.
+
 ### What
 A Jupyter notebook that explores the dataset visually. This satisfies the **"Dataset exploration and mask processing"** requirement.
 
 ### File to create
 `notebooks/01_eda.ipynb`
 
-### Cells in order
+### Notebook structure (14 cells)
 
-**Cell 1 — Imports & Config**
-```python
-from birdseg.config import load_config
-from birdseg.env import resolve_paths
-from birdseg.data.dataset import CUBDataset
-```
+1. **Title / markdown** — dataset link, purpose, saved figures location
+2. **Imports** — `%matplotlib inline`, `load_config`, `CUBDataset`, visualize helpers
+3. **Load dataset** — config auto-detect (local XPU) + `CUBDataset` for train/val/test; prints split summary table
+4. **Class distribution** — bar chart of training counts per class; prints 200 classes, min 25 / max 26 / mean 25.97, `{25 images: 6 classes, 26 images: 194 classes}`
+5. **Random 3×3 grid** — `np.random.default_rng(42).choice(len(train_ds), 9, replace=False)` gives dataset indices `[1046, 4014, 4456, 3395, 2277, 3621, 446, 2247, 462]`; calls `plot_mask_overlay_grid(...)` with **red semi-transparent mask overlay** and class-name titles
+6. **Raw vs binary mask** — opens the raw uint8 PNG for the first sample: shape `(378, 500)`, dtype uint8, **6 grayscale levels** `[0, 51, 102, 153, 204, 255]`; prints raw fractions <128 / ≥128; checks dataset mask == nearest-resized raw mask `>= 128` → `True`; figure = original | raw grayscale mask | binary mask at 128
+7. **Mask coverage** — over **all 5,194 training masks** after resize + threshold: mean `0.1319`, std `0.0781`, min `0.0101`, max `0.6702`, median `0.1157`, percentiles 5/25/50/75/95 = `[0.0408, 0.0773, 0.1157, 0.1676, 0.2712]` → small foreground (≈13% of pixels) motivates BCE + Dice
+8. **Summary + saved-figure list**
 
-**Cell 2 — Load dataset**
-```python
-cfg = load_config("configs/base.yaml")
-paths = resolve_paths("local")
-train_ds = CUBDataset(paths["data_root"], split="train", ...)
-```
+### Reusable EDA helpers — `src/birdseg/engine/visualize.py`
 
-**Cell 3 — Class distribution bar chart**
-- Plot a bar chart: x-axis = class index (0–199), y-axis = number of images
-- Shows that each class has ~30–60 images (low → need augmentation)
+| Function | Purpose |
+|---|---|
+| `mask_overlay(image, mask, alpha=0.45, color=(0.9,0.1,0.1))` | red semi-transparent blend where mask > 0.5 |
+| `plot_mask_overlay_grid(samples, save_path=None, ...)` | **3×3 grid**, class-name titles, optional save — the required presentation format |
+| `plot_class_distribution(distribution, save_path=None)` | per-class bar chart with mean line |
+| `plot_mask_threshold_example(image, raw_mask, threshold=128)` | original image / raw grayscale / binary mask panels |
+| `plot_mask_coverage_distribution(coverage, save_path=None)` | histogram of bird-pixel fraction with mean line |
 
-**Cell 4 — Random 3×3 grid with mask overlays**
-- Pick 9 random indices
-- For each: show the image with a red semi-transparent overlay where mask=1
-- Title each subplot with the class name
-- **This matches the exact format shown in the guidelines PDF**
+All helpers convert tensors → numpy internally, return the matplotlib `Figure`, and only save when `save_path` is given (notebooks call `plt.show()`).
 
-**Cell 5 — Mask statistics**
-- Histogram of mask coverage (what fraction of each image is bird?)
-- Print mean/std/min/max
+### Figures saved (gitignored, embedded in notebook outputs)
+
+`outputs/exports/eda/class_distribution.png` · `mask_overlay_grid_3x3.png` · `mask_threshold_example.png` · `mask_coverage_distribution.png`
 
 ### How to verify
-Run all cells. You should see:
-- A bar chart with 200 bars
-- A 3×3 grid of bird images with red overlays
-- A histogram of mask coverage
+Open `notebooks/01_eda.ipynb` and run all cells (or view the saved embedded outputs). You should see:
+- a bar chart with 200 bars (~25–26 training images each)
+- the 3×3 grid of birds with red ground-truth mask overlays and class-name titles
+- the raw 6-level grayscale mask next to the binary threshold-128 mask
+- a histogram of mask coverage + mean/std/min/max/percentiles
+
+Notebook tools are in the `dev` extra (`pip install -e ".[dev]"`); the executed notebook is saved with outputs.
 
 ---
 
