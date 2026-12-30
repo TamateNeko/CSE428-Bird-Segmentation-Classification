@@ -67,6 +67,7 @@ def test_trainer_train_resume_evaluate_and_checkpoints(mini_cub, tmp_path):
     assert len(trainer.train_history) == 1 and len(trainer.val_history) == 1
     assert results["best_epoch"] == 1
     assert results["best_val_loss"] > 0 and torch.isfinite(torch.tensor(results["best_val_loss"]))
+    assert results["train_time_sec"] > 0
     for key in ("loss", "seg_loss", "cls_loss", "mIoU", "mean_Dice", "top1_acc",
                 "top5_acc", "macro_precision", "macro_recall", "macro_f1"):
         assert key in trainer.train_history[0]

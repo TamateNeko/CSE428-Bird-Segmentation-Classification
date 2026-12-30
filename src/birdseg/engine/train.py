@@ -86,6 +86,7 @@ class Trainer:
         self.patience_counter = 0
         self.train_history: list[dict] = []
         self.val_history: list[dict] = []
+        self.last_train_time_sec: float | None = None
 
     # ------------------------------------------------------------------ setup
     def _build_optimizer(self):
@@ -282,6 +283,7 @@ class Trainer:
             "backbone": self.config.model.backbone,
             "best_val_loss": self.best_val_loss,
             "best_epoch": self.best_epoch,
+            "train_time_sec": self.last_train_time_sec,
             "train": self.train_history,
             "val": self.val_history,
         }
@@ -293,6 +295,7 @@ class Trainer:
         """Run epochs starting from ``next_epoch``; restore best weights at the end."""
         num_epochs = int(self.config.training.num_epochs)
         patience = int(self.config.training.early_stopping_patience)
+        train_start_time = time.perf_counter()
 
         if self.verbose:
             print("=" * 70)
@@ -357,11 +360,19 @@ class Trainer:
             checkpoint = torch.load(best_path, map_location=self.device, weights_only=False)
             self.model.load_state_dict(checkpoint["model_state_dict"])
 
+        train_time_sec = time.perf_counter() - train_start_time
+        self.last_train_time_sec = train_time_sec
+        self.save_history()
+        if self.verbose:
+            print(f"Total training time: {train_time_sec:.1f} s "
+                  f"({train_time_sec / 60:.2f} min, {train_time_sec / 3600:.2f} h)")
+
         return {
             "train_history": self.train_history,
             "val_history": self.val_history,
             "best_val_loss": self.best_val_loss,
             "best_epoch": self.best_epoch,
+            "train_time_sec": train_time_sec,
             "best_checkpoint": str(best_path) if best_path.exists() else None,
             "run_dir": str(self.run_dir),
             "checkpoint_dir": str(self.checkpoint_dir),

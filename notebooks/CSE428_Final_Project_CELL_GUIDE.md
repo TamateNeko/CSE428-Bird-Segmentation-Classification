@@ -102,7 +102,7 @@ Imports everything used later (no `birdseg` package imports — all code is inli
 
 ### Cell 6 — Markdown — Cell 3 — Locate or download + extract CUB-200-2011
 
-Searches common locations first (`CSE428_DATA_ROOT`, `./data/raw/CUB_200_2011`, `./CUB_200_2011`, Colab `/content/...`, Kaggle `/kaggle/input/...`). If a valid CUB folder (images/, segmentations/ + five metadata files) is not found, downloads the images archive from the fast.ai mirror (official MD5) and the segmentations archive from CaltechDATA using **parallel HTTP Range chunks** (our verified method), verifies MD5s, then extracts into the working directory. This cell prints the resolved DATA_ROOT and image/mask counts. Requires internet only when the dataset is missing; `curl` + `tarfile` are used.
+Searches common locations first, walking the current directory and up to 3 parent directories (so running from `notebooks/` still finds `../data/raw/CUB_200_2011`), plus `CSE428_DATA_ROOT`, Colab `/content/...`, Kaggle `/kaggle/input/...`). If a valid CUB folder (images/, segmentations/ + five metadata files) is not found, downloads the images archive from the fast.ai mirror (official MD5) and the segmentations archive from CaltechDATA using **parallel HTTP Range chunks** (our verified method), verifies MD5s, then extracts into the working directory. This cell prints the resolved DATA_ROOT and image/mask counts. Requires internet only when the dataset is missing; `curl` + `tarfile` are used.
 
 ### Cell 7 — Code — Cell 3 — Locate or download + extract CUB-200-2011
 
@@ -252,21 +252,21 @@ Defines `SegmentationMetrics`: per-image foreground IoU (mean = mIoU) and Dice; 
 
 ### Cell 36 — Markdown — Cell 18 — Train Base U-Net + classifier head jointly
 
-Builds `UNetWithClassifier` (default 64,128,256,512 features, 200 classes, 32,093,897 params), moves it to the device, runs `run_training(..., name='unet', epochs=EPOCHS)` and evaluates on the test split with the same JointLoss. Prints the required test metrics (mIoU, mean Dice, top-1, top-5, macro P/R/F1, loss), saves `unet_test_metrics.json` and `unet_confusion_matrix.npy`, then frees the model/GPU memory before Attention U-Net.
+Builds `UNetWithClassifier` (default 64,128,256,512 features, 200 classes, 32,093,897 params), moves it to the device, runs `run_training(..., name='unet', epochs=EPOCHS)` and evaluates on the test split with the same JointLoss. Prints the required test metrics (mIoU, mean Dice, top-1, top-5, macro P/R/F1, loss), saves `unet_test_metrics.json` and `unet_confusion_matrix.npy`, then frees the model/GPU memory before Attention U-Net. A wall-clock timer wraps the training call in try/finally, so the Base U-Net training time is printed even if the run is interrupted; test evaluation is timed separately and the timing is stored in the history JSON.
 
 ### Cell 37 — Code — Cell 18 — Train Base U-Net + classifier head jointly
 
-Builds `UNetWithClassifier` (default 64,128,256,512 features, 200 classes, 32,093,897 params), moves it to the device, runs `run_training(..., name='unet', epochs=EPOCHS)` and evaluates on the test split with the same JointLoss. Prints the required test metrics (mIoU, mean Dice, top-1, top-5, macro P/R/F1, loss), saves `unet_test_metrics.json` and `unet_confusion_matrix.npy`, then frees the model/GPU memory before Attention U-Net.
+Builds `UNetWithClassifier` (default 64,128,256,512 features, 200 classes, 32,093,897 params), moves it to the device, runs `run_training(..., name='unet', epochs=EPOCHS)` and evaluates on the test split with the same JointLoss. Prints the required test metrics (mIoU, mean Dice, top-1, top-5, macro P/R/F1, loss), saves `unet_test_metrics.json` and `unet_confusion_matrix.npy`, then frees the model/GPU memory before Attention U-Net. A wall-clock timer wraps the training call in try/finally, so the Base U-Net training time is printed even if the run is interrupted; test evaluation is timed separately and the timing is stored in the history JSON.
 
 *Code cell index 37 in the notebook; code is inline and ready to run.*
 
 ### Cell 38 — Markdown — Cell 19 — Train Attention U-Net + the same classifier head jointly
 
-Repeats the same training/evaluation flow for `AttentionUNetWithClassifier` (32,619,509 params; same data, split, augmentation, loss weights and seed for a fair comparison). Attention gates filter all 4 skip connections; the same `ClassifierHead` is attached to the encoder bottleneck. Saves `attention_unet_test_metrics.json` + `attention_unet_confusion_matrix.npy`. The trained attention model is kept for the demo inference cell.
+Repeats the same training/evaluation flow for `AttentionUNetWithClassifier` (32,619,509 params; same data, split, augmentation, loss weights and seed for a fair comparison). Attention gates filter all 4 skip connections; the same `ClassifierHead` is attached to the encoder bottleneck. Saves `attention_unet_test_metrics.json` + `attention_unet_confusion_matrix.npy`. The trained attention model is kept for the demo inference cell. Timers report Attention U-Net training time and test evaluation time separately; timing is stored in the history JSON and later summarized.
 
 ### Cell 39 — Code — Cell 19 — Train Attention U-Net + the same classifier head jointly
 
-Repeats the same training/evaluation flow for `AttentionUNetWithClassifier` (32,619,509 params; same data, split, augmentation, loss weights and seed for a fair comparison). Attention gates filter all 4 skip connections; the same `ClassifierHead` is attached to the encoder bottleneck. Saves `attention_unet_test_metrics.json` + `attention_unet_confusion_matrix.npy`. The trained attention model is kept for the demo inference cell.
+Repeats the same training/evaluation flow for `AttentionUNetWithClassifier` (32,619,509 params; same data, split, augmentation, loss weights and seed for a fair comparison). Attention gates filter all 4 skip connections; the same `ClassifierHead` is attached to the encoder bottleneck. Saves `attention_unet_test_metrics.json` + `attention_unet_confusion_matrix.npy`. The trained attention model is kept for the demo inference cell. Timers report Attention U-Net training time and test evaluation time separately; timing is stored in the history JSON and later summarized.
 
 *Code cell index 39 in the notebook; code is inline and ready to run.*
 
@@ -302,11 +302,11 @@ Defines `predict_and_show(index)` using the trained `attention_model`. For 3 ran
 
 ### Cell 46 — Markdown — Cell 23 — Save final summary artifacts & list outputs
 
-Writes `results_summary.json` (device, smoke flag, epochs, batch size, augmentation factor, split counts, test metrics of both models, demo results) and prints all files produced under the output directory: curves, confusion heatmaps, EDA/mask/augmentation figures, demo predictions, checkpoints and histories. This is the final artifact list for submission/presentation.
+Writes `results_summary.json` (device, smoke flag, epochs, batch size, augmentation factor, split counts, test metrics of both models, demo results) and prints all files produced under the output directory: curves, confusion heatmaps, EDA/mask/augmentation figures, demo predictions, checkpoints and histories. Also prints and saves per-model training times and the TOTAL training time (seconds/minutes/hours) into results_summary.json. This is the final artifact list for submission/presentation.
 
 ### Cell 47 — Code — Cell 23 — Save final summary artifacts & list outputs
 
-Writes `results_summary.json` (device, smoke flag, epochs, batch size, augmentation factor, split counts, test metrics of both models, demo results) and prints all files produced under the output directory: curves, confusion heatmaps, EDA/mask/augmentation figures, demo predictions, checkpoints and histories. This is the final artifact list for submission/presentation.
+Writes `results_summary.json` (device, smoke flag, epochs, batch size, augmentation factor, split counts, test metrics of both models, demo results) and prints all files produced under the output directory: curves, confusion heatmaps, EDA/mask/augmentation figures, demo predictions, checkpoints and histories. Also prints and saves per-model training times and the TOTAL training time (seconds/minutes/hours) into results_summary.json. This is the final artifact list for submission/presentation.
 
 *Code cell index 47 in the notebook; code is inline and ready to run.*
 

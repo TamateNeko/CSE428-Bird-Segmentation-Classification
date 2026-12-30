@@ -46,6 +46,9 @@ outputs/exports/*
 !outputs/checkpoints/.gitkeep
 !outputs/exports/.gitkeep
 
+# Notebook execution outputs (checkpoints/figures)
+notebooks/outputs/
+
 *.pth
 *.pt
 *.ckpt
@@ -57,5 +60,3 @@ Thumbs.db
 
 # Secrets
 .env
-notebooks\CSE428_Final_Project_CELL_GUIDE.md
-notebooks\CSE428_Final_Project.ipynb

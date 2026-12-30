@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import time
 from dataclasses import asdict
 from pathlib import Path
 
@@ -132,8 +133,19 @@ def main(argv: list[str] | None = None) -> int:
             raise FileNotFoundError(f"Checkpoint not found: {resume_path}")
         trainer.load_checkpoint(resume_path)
 
-    results = trainer.train()
+    train_start = time.perf_counter()
+    try:
+        results = trainer.train()
+    finally:
+        train_wall_sec = time.perf_counter() - train_start
+        if verbose:
+            print(f"Total training wall time: {train_wall_sec:.1f} s "
+                  f"({train_wall_sec / 60:.2f} min, {train_wall_sec / 3600:.2f} h)")
+    eval_start = time.perf_counter()
     test_metrics = trainer.evaluate_test(test_loader)
+    eval_wall_sec = time.perf_counter() - eval_start
+    if verbose:
+        print(f"Test evaluation time: {eval_wall_sec:.1f} s ({eval_wall_sec / 60:.2f} min)")
 
     run_dir = Path(trainer.run_dir)
     scalar_metrics = {
@@ -148,6 +160,8 @@ def main(argv: list[str] | None = None) -> int:
         "device": str(device),
         "best_val_loss": results["best_val_loss"],
         "best_epoch": results["best_epoch"],
+        "training_time_sec": float(train_wall_sec),
+        "evaluation_time_sec": float(eval_wall_sec),
         "test_metrics": scalar_metrics,
     }
     (run_dir / "test_metrics.json").write_text(
