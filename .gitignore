@@ -60,3 +60,15 @@ Thumbs.db
 
 # Secrets
 .env
+
+# Local working notes from the AI harness session (not part of the project)
+session.md
+
+# Finalized With-Bonus-Tasks deliverable
+# Keep the two copied main-run checkpoints in the repository via Git LFS.
+# (They are ~123 MB each, so plain Git would be rejected by GitHub's 100 MB limit.)
+!notebooks/CSE428_Final_Project_With_Bonus_Tasks/outputs/checkpoints/unet_best.pt
+!notebooks/CSE428_Final_Project_With_Bonus_Tasks/outputs/checkpoints/attention_unet_best.pt
+# Bonus C regenerates these on Run All; keep them out of git.
+notebooks/CSE428_Final_Project_With_Bonus_Tasks/outputs/bonus/
+notebooks/CSE428_Final_Project_With_Bonus_Tasks/outputs/checkpoints/bifpn_unet_best.pt

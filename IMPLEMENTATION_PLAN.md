@@ -27,14 +27,14 @@
 | **Step 10 — training CLI** | ✅ `cli/train.py` — env/overrides, resume, smoke-batch limits; saves `history.json`, `test_metrics.json`, `confusion_matrix.npy`, `config.json`. Real XPU smoke train (2 epochs, limited batches) + resume to epoch 3 passed. `cli/infer.py` stays in Step 12 |
 | **Step 11 — Attention U-Net** | ✅ `models/attention_unet.py`: `AttentionGate` (W_g/W_x/ReLU/psi→sigmoid), `AttentionUpBlock`, `AttentionUNet`, `AttentionUNetWithClassifier`; same classifier head; **32,619,509 params** (+525,612 vs base). XPU CLI smoke: 1 epoch, limited batches, train_loss 3.4030 / val_loss 4.2998 (smoke only). 3 new tests |
 | **Step 12 — visualization + inference CLI** | ✅ `engine/visualize.py` adds `denormalize_image`, `plot_prediction_result`; `cli/infer.py` loads checkpoint, predicts any index/random N, saves required 3-panel figure with class names + IoU header. Verified on real val image with smoke Attention checkpoint (3 panels rendered correctly) |
-| **Step 13 — reporting** | ✅ `engine/reporting.py` (load history/metrics, `build_comparison_table`, markdown table, `generate_run_report`, `generate_comparison_report`) + `visualize.py` `plot_training_curves`, `plot_confusion_matrix_heatmap`; `notebooks/04_results.ipynb` template created (8 cells, **not executed yet — needs completed full training runs**) |
+| **Step 13 — reporting** | ✅ `engine/reporting.py` (load history/metrics, `build_comparison_table`, markdown table, `generate_run_report`, `generate_comparison_report`) + `visualize.py` `plot_training_curves`, `plot_confusion_matrix_heatmap`; `notebooks/04_results.ipynb` is an optional CLI-layout template, now marked superseded by the fully executed final notebook |
 | **Step 14 — tests** | ✅ **45 tests pass** (`7 dataset + 8 transforms + 13 models + 3 losses + 5 metrics + 2 trainer + 4 visualize + 3 infer/reporting`), `ruff` clean |
-| Full training runs & final numbers | ⬜ Not done yet — only limited-batch smoke runs were executed and deleted; final metrics, comparison table & figures come after real training |
-| **Step 15 — final ALL-IN-ONE notebook** (`notebooks/CSE428_Final_Project.ipynb`, upload to Colab/Kaggle → Run All) | ✅ **Built & smoke-verified**: 48 cells (23 code + 25 markdown, inline, no `birdseg` imports); executed end-to-end via nbclient on the B580 XPU with `CSE428_SMOKE=1` in **22.8 s, 0 errors**; all figures/checkpoints/histories generated. Final clean copy in repo has no outputs and defaults to full 50-epoch runs. **Full training results still pending** |
+| Full training runs & final numbers | ✅ **Done** on Arc B580: 50 epochs each. Base U-Net mIoU 0.7852 / top-1 40.37% / macro F1 39.03% (4.15 h, best epoch 48); Attention U-Net mIoU 0.8017 / top-1 45.01% / macro F1 43.88% (4.52 h, best epoch 49). Total **8.67 h**. Outputs under `notebooks/outputs/`. |
+| **Step 15 — final ALL-IN-ONE notebook** (`notebooks/CSE428_Final_Project.ipynb`, untouched original) | ✅ **Executed end-to-end** on the B580: 48 cells (23 code + 25 markdown, inline, no `birdseg` imports); complete training outputs/metrics/figures embedded. |
 | **Cell guide** (`notebooks/CSE428_Final_Project_CELL_GUIDE.md`) | ✅ 48 cell entries + detailed per-cell explanations; inline markdown before every code cell in the notebook |
-| Bonus A / B / C | ⬜ Not started (optional) |
+| Bonus A / B / C | ✅ Implemented and run in the dedicated copy (`notebooks/CSE428_Final_Project_With_Bonus_Tasks/`): Bonus A 3 pretrained backbones, Bonus B optimizer×LR sweep, Bonus C BiFPN decoder. Main cells are unmodified in logic and load copied artifacts by default (`RETRAIN_MAIN_MODELS=False`); see the folder README/guide. Bonus C dead bottom-up branches fixed and freshly rerun by the user. |
 
-> **Steps 0–15 are complete as implementation.** Both U-Net models, training/resume, evaluation, demo inference, reporting helpers, and the final self-contained notebook are built; tests 45 passed; final notebook smoke-verified end-to-end. Remaining: actual full training runs to produce final metrics/figures (not yet run).
+> **All steps and bonus tasks are complete as implementation, and the main 50-epoch training runs are finished.** Both U-Net models, training/resume, evaluation, demo inference, reporting helpers, and the final self-contained notebook are built; tests 45 passed; final notebook executed end-to-end. The finalized bonus copy lives in its own folder with copied main outputs, new-image prediction, model reload, Base/Attention demos, worker-safe augmentation seeding, fixed BiFPN decoder, and RTX 4070 8 GB support.
 
 ---
 
@@ -1343,6 +1343,8 @@ Deliver **one notebook file, `notebooks/CSE428_Final_Project.ipynb`**, that you 
 
 ## Bonus A — Backbone Comparison
 
+> **Implemented status:** Delivered in `notebooks/CSE428_Final_Project_With_Bonus_Tasks/CSE428_Final_Project - With Bonus Tasks.ipynb` (Bonus A cells), not as a `birdseg` module. The as-built experiment freezes each ImageNet-pretrained torchvision classifier (MobileNetV2, EfficientNet-B0, DenseNet-121), extracts penultimate features for the fixed CUB train/val/test splits, and trains a 200-way linear probe (12 epochs). This is a **transfer/linear-probe comparison** — not a like-for-like replacement of the U-Net encoder. Earlier manual-run test top-1: MobileNetV2 64.8%, EfficientNet-B0 74.7%, DenseNet-121 65.3%; main Attention U-Net 45.0%. Results CSV/PNG are written to `outputs/bonus/` on Run All.
+
 ### What
 Replace the U-Net encoder with pretrained MobileNetV2, EfficientNet-B0, or DenseNet-121 and compare.
 
@@ -1365,6 +1367,8 @@ Use `torchvision.models` to get pretrained backbones, extract intermediate featu
 
 ## Bonus B — Hyperparameter Search
 
+> **Implemented status:** Delivered in the dedicated bonus notebook. It sweeps **Adam / AdamW / SGD × 6 learning rates** by training only a **linear classifier head** on frozen EfficientNet-B0 (best Bonus A backbone) features — it does **not** tune the U-Net. Best earlier validation top-1: Adam, lr≈0.005 (≈76.0% test top-1). Full sweep CSV + heatmap are written to `outputs/bonus/` on Run All.
+
 ### What
 Systematically test different learning rates, optimizers, and other hyperparameters.
 
@@ -1379,6 +1383,8 @@ Record results in a table and plot.
 ---
 
 ## Bonus C — EfficientDet Decoder
+
+> **Implemented status:** Delivered in the dedicated bonus notebook. Replaces the U-Net decoder with two **BiFPN** blocks (weighted top-down + bottom-up fusion, depthwise-separable convs) on the exact Base U-Net encoder, then warm-starts encoder/classifier/out_conv from `unet_best.pt` and jointly fine-tunes for **3 epochs** at lr 3e-4. Final BiFPN block uses only the top-down path so there are no dead bottom-up parameters (27,284,965 params total; all parameters receive gradients). This is a budget-limited architectural demo, **not** a 50-epoch from-scratch comparison. Outputs go to `outputs/bonus/` and `outputs/checkpoints/bifpn_unet_best.pt` on Run All.
 
 ### What
 Replace the U-Net decoder with BiFPN (Bidirectional Feature Pyramid Network) from [EfficientDet](https://arxiv.org/abs/1911.09070).

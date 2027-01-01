@@ -1,0 +1,72 @@
+{
+  "device": "xpu",
+  "smoke": false,
+  "epochs": 50,
+  "batch_size": 8,
+  "augmentation_factor": 3,
+  "split_counts": {
+    "test": 5794,
+    "train": 5194,
+    "val": 800
+  },
+  "training_times_seconds": {
+    "base_unet": 14923.307012500001,
+    "attention_unet": 16277.486196099999
+  },
+  "total_training_time_seconds": 31200.7932086,
+  "evaluation_times_seconds": {
+    "base_unet": 45.39196490000177,
+    "attention_unet": 46.402215199996135
+  },
+  "base_test_metrics": {
+    "mIoU": 0.7852087569393122,
+    "mean_Dice": 0.8699080971219765,
+    "top1_acc": 0.40369347600966515,
+    "top5_acc": 0.7297204004142216,
+    "macro_precision": 0.4025910077214172,
+    "macro_recall": 0.4060095570266406,
+    "macro_f1": 0.39026227776181777,
+    "loss": 1.275515883133329,
+    "seg_loss": 0.12302820348534091,
+    "cls_loss": 2.304975357055664,
+    "num_samples": 5794.0
+  },
+  "attention_test_metrics": {
+    "mIoU": 0.8017069371478246,
+    "mean_Dice": 0.8814866342419462,
+    "top1_acc": 0.45012081463583015,
+    "top5_acc": 0.7770107007248878,
+    "macro_precision": 0.4496286539720656,
+    "macro_recall": 0.4509920816782254,
+    "macro_f1": 0.4387787932286254,
+    "loss": 1.1425199769488696,
+    "seg_loss": 0.11314475146860913,
+    "cls_loss": 2.058750449871195,
+    "num_samples": 5794.0
+  },
+  "demo_results": [
+    {
+      "source": "test[517]",
+      "true_class": "Eastern Towhee",
+      "pred_class": "Ivory Gull",
+      "iou": 0.41813012209399564,
+      "index": 517,
+      "split": "test"
+    },
+    {
+      "source": "test[517]",
+      "true_class": "Eastern Towhee",
+      "pred_class": "Eastern Towhee",
+      "iou": 0.4381115879828326,
+      "index": 517,
+      "split": "test"
+    },
+    {
+      "source": "D:\\Projects All\\CSE428\\data\\raw\\CUB_200_2011\\images\\021.Eastern_Towhee\\Eastern_Towhee_0110_22549.jpg",
+      "true_class": "Eastern Towhee",
+      "pred_class": "Eastern Towhee",
+      "iou": 0.4381115879828326,
+      "file": "D:\\Projects All\\CSE428\\data\\raw\\CUB_200_2011\\images\\021.Eastern_Towhee\\Eastern_Towhee_0110_22549.jpg"
+    }
+  ]
+}
